@@ -114,6 +114,16 @@
     .grid-top3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
     .box-pr { border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: #fafcff; }
     .box-pr h4 { margin: 0 0 6px; font-size: 14px; color: var(--brand); }
+    .top3-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+    .top3-card { border: 1px solid var(--line); border-radius: 10px; padding: 14px; background: #fff; }
+    .top3-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+    .top3-head h4 { margin: 0; font-size: 15px; color: var(--brand); }
+    .top3-pis { font-size: 11px; font-weight: 700; background: #eef2f7; color: var(--brand); padding: 2px 8px; border-radius: 999px; }
+    .top3-row { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px dashed #e2e8f0; }
+    .top3-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .top3-medal { font-weight: 800; color: var(--brand); }
+    .top3-club { display: block; font-size: 12px; color: var(--muted); }
+    .top3-mark { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
     details { margin-top: 12px; }
     summary { cursor: pointer; font-weight: 700; color: var(--brand); }
     .empty { color: var(--muted); padding: 12px 4px; }
@@ -152,3 +162,9 @@
   <script src="app.js"></script>
 </body>
 </html>
+```[cite: 4]
+
+### Cómo subirlo
+1. Entra en tu repositorio de GitHub, abre **`index.html`** y pulsa **Edit** (lápiz).
+2. Sustituye todo el contenido por el bloque de arriba y guarda con **Commit changes**.
+3. Espera a que termine **Actions** y recarga la web con **`Ctrl + F5`**.

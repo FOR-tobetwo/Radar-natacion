@@ -7,7 +7,7 @@ const state = {
   view: 'nadador',
   mem: {},
   preloading: false,
-  tableFilter: { amb: 'ALL', q: '' },
+  tableFilter: { amb: 'ALL', pisc: 'ALL', estado: 'ALL', q: '' },
   tableSort: { key: '', dir: 'asc' }
 };
 
@@ -51,14 +51,6 @@ const tramoPorAnio = anio => {
   if (a === 2012) return '15';
   return 'ABS';
 };
-
-function fechaHoyEs() {
-  const now = new Date();
-  const dd = String(now.getDate()).padStart(2, '0');
-  const mm = String(now.getMonth() + 1).padStart(2, '0');
-  const yyyy = now.getFullYear();
-  return `${dd}/${mm}/${yyyy}`;
-}
 
 function fmtFechaDato(val) {
   const raw = String(val ?? '').trim();
@@ -259,19 +251,24 @@ async function preloadForFilters() {
   }
 }
 
-function renderDataTable({ columns, rows, showAmbFilter = false }) {
+function renderDataTable({ columns, rows, showAmbFilter = false, showPiscFilter = false, estadoOptions = null }) {
   const container = document.getElementById('resultsCard');
-  state.tableFilter = { amb: 'ALL', q: '' };
+  state.tableFilter = { amb: 'ALL', pisc: 'ALL', estado: 'ALL', q: '' };
   state.tableSort = { key: '', dir: 'asc' };
 
   function draw() {
-    const amb = state.tableFilter.amb;
-    const q = normTxt(state.tableFilter.q);
+    const { amb, pisc, estado, q } = state.tableFilter;
+    const qNorm = normTxt(q);
 
     let list = rows.filter(r => {
       if (amb !== 'ALL' && String(r._amb || '') !== amb) return false;
-      if (q) {
-        const hay = columns.some(c => normTxt(c.val(r)).includes(q));
+      if (pisc !== 'ALL' && normPiscina(r.Piscina) !== pisc) return false;
+      if (estado !== 'ALL') {
+        const kinds = Array.isArray(r._estadoKinds) ? r._estadoKinds : [r._estadoKind || 'none'];
+        if (!kinds.includes(estado)) return false;
+      }
+      if (qNorm) {
+        const hay = columns.some(c => normTxt(c.val(r)).includes(qNorm));
         if (!hay) return false;
       }
       return true;
@@ -292,12 +289,22 @@ function renderDataTable({ columns, rows, showAmbFilter = false }) {
 
     const toolbar = `
       <div class="controls" style="margin-bottom:10px;">
-        <input id="tblFilterTxt" value="${esc(state.tableFilter.q)}" placeholder="Filtrar resultados..." style="min-width:200px" />
+        <input id="tblFilterTxt" value="${esc(q)}" placeholder="Filtrar texto en tabla..." style="min-width:200px" />
         ${showAmbFilter ? `
           <select id="tblFilterAmb">
             <option value="ALL" ${amb === 'ALL' ? 'selected' : ''}>Ámbito: Todos</option>
             <option value="CV" ${amb === 'CV' ? 'selected' : ''}>Solo CV</option>
             <option value="ESP" ${amb === 'ESP' ? 'selected' : ''}>Solo ESP</option>
+          </select>` : ''}
+        ${showPiscFilter ? `
+          <select id="tblFilterPisc">
+            <option value="ALL" ${pisc === 'ALL' ? 'selected' : ''}>Piscina: Todas</option>
+            <option value="25m" ${pisc === '25m' ? 'selected' : ''}>25m</option>
+            <option value="50m" ${pisc === '50m' ? 'selected' : ''}>50m</option>
+          </select>` : ''}
+        ${estadoOptions ? `
+          <select id="tblFilterEstado">
+            ${estadoOptions.map(o => `<option value="${esc(o.val)}" ${estado === o.val ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
           </select>` : ''}
         <span style="font-size:12px;color:#64748b">${list.length} filas</span>
       </div>`;
@@ -324,6 +331,20 @@ function renderDataTable({ columns, rows, showAmbFilter = false }) {
     if (ambEl) {
       ambEl.onchange = () => {
         state.tableFilter.amb = ambEl.value;
+        draw();
+      };
+    }
+    const piscEl = document.getElementById('tblFilterPisc');
+    if (piscEl) {
+      piscEl.onchange = () => {
+        state.tableFilter.pisc = piscEl.value;
+        draw();
+      };
+    }
+    const estEl = document.getElementById('tblFilterEstado');
+    if (estEl) {
+      estEl.onchange = () => {
+        state.tableFilter.estado = estEl.value;
         draw();
       };
     }
@@ -449,6 +470,46 @@ function evalRecordsEncadenados(mark) {
   return hits;
 }
 
+function compararRelevoReal(def, sex, sumaCent) {
+  const sources = [
+    { name: 'RFEN', rows: state.mem.relevos_rfen || [] },
+    { name: 'FNCV', rows: state.mem.relevos_fncv || [] },
+    { name: 'Clubes', rows: state.mem.relevos_club || [] }
+  ];
+
+  for (const src of sources) {
+    const refs = src.rows
+      .filter(r =>
+        normPrueba(r.Prueba) === def.nombre &&
+        normPiscina(r.Piscina) === def.pisc &&
+        String(r.Genero || '').trim() === sex &&
+        toNum(r.Cent) > 0
+      )
+      .sort((a, b) => toNum(a.Cent) - toNum(b.Cent));
+
+    if (!refs.length) continue;
+
+    const last = refs[refs.length - 1];
+    const lastCent = toNum(last.Cent);
+    const pos = refs.filter(r => toNum(r.Cent) < sumaCent).length + 1;
+
+    if (sumaCent <= lastCent) {
+      return {
+        label: `#${pos} / ${refs.length + 1} (${src.name})`,
+        detail: `Dentro del listado ${src.name} (último: ${fmtCent(lastCent)})`
+      };
+    }
+
+    const diff = sumaCent - lastCent;
+    return {
+      label: `Fuera de TOP ${refs.length} (${src.name})`,
+      detail: `Último (#${refs.length}): ${fmtCent(lastCent)} · +${fmtCent(diff)} atrás`
+    };
+  }
+
+  return { label: '-', detail: 'Sin listado de referencia' };
+}
+
 function renderFilters() {
   const f = document.getElementById('filtersCard');
 
@@ -477,6 +538,7 @@ function renderFilters() {
         }
         renderDataTable({
           showAmbFilter: true,
+          showPiscFilter: true,
           rows,
           columns: [
             { key: 'nad', label: 'Nadador', val: r => r.Nadador },
@@ -552,7 +614,6 @@ function renderFilters() {
       } catch (e) { setStatus(e.message, true); }
     };
   } else if (state.view === 'top3') {
-    const hoy = fechaHoyEs();
     f.innerHTML = `
       <div class="controls">
         <select id="t3Amb">
@@ -566,9 +627,6 @@ function renderFilters() {
           <option value="2012">2012 (15 años)</option>
           <option value="2013">2013 (14 años)</option>
         </select>
-        <label>Fecha:
-          <input id="t3Fecha" value="${hoy}" placeholder="DD/MM/AAAA" style="width:130px" />
-        </label>
         <button class="primary" id="btnGo">Ver TOP 3</button>
       </div>`;
     document.getElementById('btnGo').onclick = async () => {
@@ -577,30 +635,43 @@ function renderFilters() {
         const amb = document.getElementById('t3Amb').value;
         const sex = document.getElementById('t3Sex').value;
         const anio = document.getElementById('t3Anio').value;
-        const fec = document.getElementById('t3Fecha').value.trim();
         const pool = poolIndividual().filter(r => amb === 'ALL' || r._amb === amb);
         const rows = pool.filter(r =>
           String(r.Genero || '').trim() === sex &&
-          (anio === 'ALL' || String(r.Anio) === anio) &&
-          (!fec || fmtFechaDato(r.Fecha).includes(fec) || String(r.Fecha || '').includes(fec))
+          (anio === 'ALL' || String(r.Anio) === anio)
         );
         const groups = new Map();
         for (const r of rows) {
-          const k = `${normPrueba(r.Prueba)} · ${normPiscina(r.Piscina)}`;
+          const k = `${normPrueba(r.Prueba)}|${normPiscina(r.Piscina)}`;
           if (!groups.has(k)) groups.set(k, []);
           groups.get(k).push(r);
         }
-        const cards = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, list]) => {
+        const medals = ['🥇', '🥈', '🥉'];
+        const cards = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es')).map(([k, list]) => {
+          const [prueba, pisc] = k.split('|');
           const uniqueBest = bestMarkPerAthlete(list, `${k}|${sex}|${anio}|${amb}`);
           const top3 = uniqueBest.sort((a, b) => toNum(a.Cent) - toNum(b.Cent)).slice(0, 3);
-          return `<div class="box-pr"><h4>${esc(k)}</h4>${
-            top3.map((x, i) => `<div><strong>${i + 1}.</strong> ${esc(x.Nadador)} — <strong>${esc(x.Marca)}</strong> <span style="color:#64748b">(${esc(x.Club)})</span></div>`).join('')
-          }</div>`;
+          return `
+            <div class="top3-card">
+              <div class="top3-head">
+                <h4>${esc(prueba)}</h4>
+                <span class="top3-pis">${esc(pisc)}</span>
+              </div>
+              ${top3.map((x, i) => `
+                <div class="top3-row">
+                  <span class="top3-medal">${medals[i] || `${i + 1}.`}</span>
+                  <div>
+                    <strong>${esc(x.Nadador)}</strong>
+                    <span class="top3-club">${esc(x.Club)} · ${esc(x.Anio)}</span>
+                  </div>
+                  <span class="top3-mark">${esc(x.Marca)}</span>
+                </div>
+              `).join('')}
+            </div>`;
         });
-        const fechasDisp = [...new Set(pool.map(r => fmtFechaDato(r.Fecha)).filter(Boolean))].slice(-3);
         document.getElementById('resultsCard').innerHTML = cards.length
-          ? `<div class="grid-top3">${cards.join('')}</div>`
-          : `<div class="empty">Sin resultados para la fecha ${esc(fec || 'indicada')}.${fechasDisp.length ? ` Últimas fechas con marcas: ${esc(fechasDisp.join(', '))}.` : ''}</div>`;
+          ? `<div class="top3-list">${cards.join('')}</div>`
+          : '<div class="empty">Sin resultados para ese filtro.</div>';
       } catch (e) { setStatus(e.message, true); }
     };
   } else if (state.view === 'radar') {
@@ -634,10 +705,20 @@ function renderFilters() {
           const aut = evalMinima(m, 'AUT', umbral);
           const est = evalMinima(m, 'EST', umbral);
           const hits = evalRecordsEncadenados(m);
-          return { ...m, _aut: aut, _est: est, _hits: hits };
+          const kinds = [aut.kind, est.kind];
+          if (hits.length) kinds.push('rec');
+          return { ...m, _aut: aut, _est: est, _hits: hits, _estadoKinds: kinds };
         }).filter(m => !soloAut || m._aut.kind === 'ok');
 
         renderDataTable({
+          showPiscFilter: true,
+          estadoOptions: [
+            { val: 'ALL', label: 'Estado: Todos' },
+            { val: 'ok', label: 'Mínima SUPERADA' },
+            { val: 'near', label: 'Próxima a mínima' },
+            { val: 'bad', label: 'MANUAL excluido' },
+            { val: 'rec', label: 'Con récord superado' }
+          ],
           rows: marks,
           columns: [
             { key: 'nad', label: 'Nadador', val: r => `${r.Nadador} (${r.Anio})`, html: r => `${esc(r.Nadador)} <span style="color:#64748b">(${esc(r.Anio)})</span>` },
@@ -676,8 +757,19 @@ function renderFilters() {
         const q = normTxt(document.getElementById('aNad').value);
         const umbral = Number(document.getElementById('pctUmbral').value || 10);
         const filtered = (state.mem.cv || []).filter(r => !q || normTxt(r.Nadador).includes(q));
-        const rows = bestMarkPerAthlete(filtered).slice(0, 250).map(r => ({ ...r, _st: evalMinima(r, 'AUT', umbral) }));
+        const rows = bestMarkPerAthlete(filtered).slice(0, 250).map(r => {
+          const st = evalMinima(r, 'AUT', umbral);
+          return { ...r, _st: st, _estadoKind: st.kind };
+        });
         renderDataTable({
+          showPiscFilter: true,
+          estadoOptions: [
+            { val: 'ALL', label: 'Estado AUT: Todos' },
+            { val: 'ok', label: 'SUPERADA' },
+            { val: 'near', label: 'Próxima' },
+            { val: 'bad', label: 'MANUAL excluido' },
+            { val: 'none', label: 'Sin mínima / resto' }
+          ],
           rows,
           columns: [
             { key: 'nad', label: 'Nadador', val: r => r.Nadador },
@@ -704,7 +796,7 @@ function renderFilters() {
     populateDatalists();
     document.getElementById('btnGo').onclick = async () => {
       try {
-        await ensureTabs(['clubes', 'relevos_club', 'relevos_fncv']);
+        await ensureTabs(['clubes', 'relevos_club', 'relevos_fncv', 'relevos_rfen']);
         const q = normTxt(document.getElementById('relClub').value);
         const sex = document.getElementById('relSex').value;
         const pool = (state.mem.clubes || []).filter(r =>
@@ -731,16 +823,11 @@ function renderFilters() {
           }
           if (elegidos.length === 4) {
             const suma = elegidos.reduce((acc, x) => acc + toNum(x.Cent), 0);
-            const refs = (state.mem.relevos_club || []).filter(r =>
-              normPrueba(r.Prueba) === d.nombre &&
-              normPiscina(r.Piscina) === d.pisc &&
-              String(r.Genero || '').trim() === sex
-            );
-            const pos = refs.filter(r => toNum(r.Cent) < suma).length + 1;
+            const cmp = compararRelevoReal(d, sex, suma);
             comp.push(`<tr>
               <td><strong>${esc(d.nombre)}</strong> (${d.pisc})</td>
               <td><strong>${fmtCent(suma)}</strong></td>
-              <td>#${pos} / ${refs.length + 1}</td>
+              <td><div><strong>${esc(cmp.label)}</strong></div><div style="font-size:11px;color:#64748b">${esc(cmp.detail)}</div></td>
               <td>${elegidos.map(e => `${esc(e.Nadador)} (${esc(e.Marca)})`).join(' · ')}</td>
             </tr>`);
           } else {
@@ -748,8 +835,8 @@ function renderFilters() {
           }
         }
         document.getElementById('resultsCard').innerHTML = `
-          <h3>Relevos completos (estimación en tiempo real)</h3>
-          <div class="table-wrap"><table><thead><tr><th>Relevo</th><th>Suma</th><th>Pos. estimada</th><th>Alineación</th></tr></thead><tbody>${
+          <h3>Relevos completos (comparativa vs listados reales)</h3>
+          <div class="table-wrap"><table><thead><tr><th>Relevo</th><th>Suma</th><th>Referencia real</th><th>Alineación</th></tr></thead><tbody>${
             comp.join('') || '<tr><td colspan="4">Ningún relevo completo con este filtro.</td></tr>'
           }</tbody></table></div>
           <details>
