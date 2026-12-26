@@ -73,6 +73,32 @@ function writeStorage(tab, data) {
   }
 }
 
+async function fetchStaticTab(tab) {
+  if (tab === 'esp') {
+    setStatus('Cargando manifiesto ESP...');
+    const manifestRes = await fetch('./data/esp_manifest.json', { cache: 'no-store' });
+    if (!manifestRes.ok) return null;
+    const manifest = await manifestRes.json();
+    const parts = Array.isArray(manifest.parts) ? manifest.parts : [];
+    if (!parts.length) return null;
+
+    const allRows = [];
+    for (let i = 0; i < parts.length; i++) {
+      const partFile = parts[i];
+      setStatus(`Cargando ESP (${i + 1}/${parts.length})...`);
+      const partRes = await fetch(`./data/${encodeURIComponent(partFile)}`, { cache: 'no-store' });
+      if (!partRes.ok) return null;
+      const partJson = await partRes.json();
+      if (Array.isArray(partJson.rows)) allRows.push(...partJson.rows);
+    }
+    return { ok: true, rows: allRows };
+  }
+
+  const res = await fetch(`./data/${encodeURIComponent(tab)}.json`, { cache: 'no-store' });
+  if (!res.ok) return null;
+  return await res.json();
+}
+
 async function loadTab(tab, force = false) {
   if (!force && state.mem[tab]) return state.mem[tab];
   if (!force) {
@@ -82,15 +108,28 @@ async function loadTab(tab, force = false) {
       return cached;
     }
   }
-  if (!API_URL || API_URL.includes('PON_AQUI')) {
-    throw new Error('Configura API_URL en app.js con tu URL /exec.');
+
+  let json = null;
+  if (!force) {
+    try {
+      json = await fetchStaticTab(tab);
+    } catch {
+      json = null;
+    }
   }
-  const url = `${API_URL}${API_URL.includes('?') ? '&' : '?'}tab=${encodeURIComponent(tab)}`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status} al pedir ${tab}`);
-  const json = await res.json();
+
+  if (!json) {
+    if (!API_URL || API_URL.includes('PON_AQUI')) {
+      throw new Error(`No hay datos estáticos para ${tab} y falta API_URL.`);
+    }
+    const url = `${API_URL}${API_URL.includes('?') ? '&' : '?'}tab=${encodeURIComponent(tab)}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status} al pedir ${tab}`);
+    json = await res.json();
+  }
+
   if (!json.ok) throw new Error(json.error || `Error en pestaña ${tab}`);
-  const data = tab === 'meta' ? json : (json.rows || []);
+  const data = tab === 'meta' ? (json.config ? json : { ok: true, config: json }) : (json.rows || []);
   state.mem[tab] = data;
   if (tab !== 'esp') writeStorage(tab, data);
   return data;
@@ -101,7 +140,7 @@ async function ensureTabs(tabs, force = false) {
     setStatus(`Cargando ${t}...`);
     await loadTab(t, force);
   }
-  setStatus('Datos cargados (solo lectura).');
+  setStatus('Datos cargados (modo estático / solo lectura).');
 }
 
 function poolIndividual() {
