@@ -45,6 +45,12 @@ const fmtCent = c => {
   return `${String(min).padStart(2, '0')}:${seg}`;
 };
 
+const fmtDiffCent = diff => {
+  const n = Math.round(toNum(diff));
+  const sign = n < 0 ? '-' : '+';
+  return `${sign}${fmtCent(Math.abs(n))}`;
+};
+
 const tramoPorAnio = anio => {
   const a = Number(anio);
   if (a === 2013) return '14';
@@ -68,13 +74,9 @@ function parseFechaMs(val) {
   const raw = String(val ?? '').trim();
   if (!raw) return null;
   const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (iso) {
-    return Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
-  }
+  if (iso) return Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
   const es = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-  if (es) {
-    return Date.UTC(Number(es[3]), Number(es[2]) - 1, Number(es[1]));
-  }
+  if (es) return Date.UTC(Number(es[3]), Number(es[2]) - 1, Number(es[1]));
   const d = new Date(raw);
   return Number.isNaN(d.getTime()) ? null : Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 }
@@ -218,6 +220,11 @@ async function ensureTabs(tabs, force = false) {
   populateDatalists();
 }
 
+function poolByAmb(amb) {
+  if (amb === 'ESP') return (state.mem.esp || []).map(r => ({ ...r, _amb: 'ESP' }));
+  return (state.mem.cv || []).map(r => ({ ...r, _amb: 'CV' }));
+}
+
 function poolIndividual() {
   const esp = (state.mem.esp || []).map(r => ({ ...r, _amb: 'ESP' }));
   const cv = (state.mem.cv || []).map(r => ({ ...r, _amb: 'CV' }));
@@ -294,7 +301,7 @@ async function preloadForFilters() {
   }
 }
 
-function renderExcelTable({ columns, rows }) {
+function renderExcelTable({ columns, rows, topHtml = '' }) {
   const container = document.getElementById('resultsCard');
   state.colFilters = {};
   state.tableSort = { key: '', dir: 'asc' };
@@ -353,6 +360,7 @@ function renderExcelTable({ columns, rows }) {
       : `<tr><td colspan="${columns.length}">Sin resultados con estos filtros.</td></tr>`;
 
     container.innerHTML = `
+      ${topHtml}
       <div class="controls" style="margin-bottom:8px;">
         <button class="ghost" id="btnResetCols">Limpiar filtros de columnas</button>
         <span style="font-size:12px;color:#64748b">${list.length} filas</span>
@@ -442,35 +450,39 @@ function evalMinima(mark, ambito, umbralPct) {
   const c = toNum(mark.Cent);
   if (minCent <= 0 || c <= 0) return { kind: 'none', badge: '-', meta: '-' };
 
+  const diffCent = c - minCent;
+  const diffTxt = fmtDiffCent(diffCent);
+
   if (c <= minCent) {
     return {
       kind: 'ok',
-      badge: '<span class="badge ok">SUPERADA</span>',
-      meta: `Mín ${esc(m.Marca_Minima)} (mejorada)`
+      badge: `<span class="badge ok">SUPERADA (${diffTxt})</span>`,
+      meta: `Mín ${esc(m.Marca_Minima)}`
     };
   }
-  const pct = ((c - minCent) / minCent) * 100;
+  const pct = (diffCent / minCent) * 100;
   if (pct <= umbralPct) {
     return {
       kind: 'near',
-      badge: `<span class="badge near">Próxima (${pct.toFixed(2)}%)</span>`,
+      badge: `<span class="badge near">Próxima (${diffTxt})</span>`,
       meta: `Mín ${esc(m.Marca_Minima)}`
     };
   }
   return {
     kind: 'none',
-    badge: `<span class="badge">+${pct.toFixed(2)}%</span>`,
+    badge: `<span class="badge">${diffTxt}</span>`,
     meta: `Mín ${esc(m.Marca_Minima)}`
   };
 }
 
-function evalRecordsEncadenados(mark) {
+function getRecordsVigentesMark(mark) {
   const recs = state.mem.records || [];
   const tramo = tramoPorAnio(mark.Anio);
   const order = ['14', '15', 'ABS'];
   const idx = order.indexOf(tramo);
   const targets = idx >= 0 ? order.slice(idx) : ['ABS'];
-  const hits = [];
+  const nadNorm = normTxt(mark.Nadador);
+  const items = [];
 
   for (const ambito of ['AUT', 'EST']) {
     for (const cat of targets) {
@@ -482,19 +494,30 @@ function evalRecordsEncadenados(mark) {
         String(r.Anio_O_Cat || '').trim() === cat
       );
       if (!rec) continue;
-      const diffCent = toNum(mark.Cent) - toNum(rec.Cent_Record);
-      if (diffCent < 0) {
-        hits.push({
-          ambito,
-          cat,
-          principal: cat === tramo,
-          diffCent,
-          rec
-        });
-      }
+      const recCent = toNum(rec.Cent_Record);
+      const diffCent = toNum(mark.Cent) - recCent;
+      const holderNorm = normTxt(rec.Nadador_O_Club);
+      const ostenta = Boolean(nadNorm && holderNorm && (holderNorm.includes(nadNorm) || nadNorm.includes(holderNorm)));
+      items.push({
+        ambito,
+        cat,
+        principal: cat === tramo,
+        diffCent,
+        ostenta,
+        rec
+      });
     }
   }
-  return hits;
+  return items;
+}
+
+function getRecordsOstentadosPorNadador(qNorm) {
+  if (!qNorm) return [];
+  const recs = state.mem.records || [];
+  return recs.filter(r => {
+    const holder = normTxt(r.Nadador_O_Club);
+    return holder && (holder.includes(qNorm) || qNorm.includes(holder));
+  });
 }
 
 function compararRelevoReal(def, sex, sumaCent) {
@@ -545,44 +568,52 @@ const ESTADO_OPTIONS = [
   { value: 'none', label: 'Sin mínima / resto' }
 ];
 
+const AMB_SELECT_HTML = `
+  <select id="selAmb">
+    <option value="CV" selected>CV</option>
+    <option value="ESP">ESP</option>
+  </select>`;
+
 function renderFilters() {
   const f = document.getElementById('filtersCard');
 
   if (state.view === 'nadador') {
     f.innerHTML = `
       <div class="controls">
+        ${AMB_SELECT_HTML}
         <label>Nadador:
           <input id="qNad" list="dlNadadores" autocomplete="off" placeholder="Escribe o elige de la lista" style="min-width:260px" />
         </label>
         <datalist id="dlNadadores"></datalist>
-        <button class="primary" id="btnGo">Buscar nadador</button>
+        <button class="primary" id="btnGo">Buscar mejores marcas</button>
       </div>`;
     populateDatalists();
     document.getElementById('btnGo').onclick = async () => {
       try {
         await ensureTabs(['esp', 'cv']);
+        const amb = document.getElementById('selAmb').value;
         const q = normTxt(document.getElementById('qNad').value);
-        const pool = poolIndividual();
-        const rows = pool.filter(r => !q || normTxt(r.Nadador).includes(q)).slice(0, 250).map(r => ({
+        const pool = poolByAmb(amb);
+        const filtered = pool.filter(r => !q || normTxt(r.Nadador).includes(q));
+        const bestRows = bestMarkPerAthlete(filtered).slice(0, 250).map(r => ({
           ...r,
-          _rk: calcFourRanks(r, pool),
+          _rk: calcFourRanks(r, poolIndividual()),
           _lugar: getLugar(r),
           _aqua: getAqua(r),
           _fec: fmtFechaDato(r.Fecha)
         }));
-        if (!rows.length) {
+        if (!bestRows.length) {
           document.getElementById('resultsCard').innerHTML = '<div class="empty">Sin coincidencias.</div>';
           return;
         }
         renderExcelTable({
-          rows,
+          rows: bestRows,
           columns: [
             { key: 'nad', label: 'Nadador', val: r => r.Nadador, filterable: true },
             { key: 'anio', label: 'Año', val: r => r.Anio, sortVal: r => toNum(r.Anio), filterable: true },
-            { key: 'amb', label: 'Ámbito', val: r => r._amb, filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todos' }, { value: 'CV', label: 'CV' }, { value: 'ESP', label: 'ESP' }] },
             { key: 'pr', label: 'Prueba', val: r => r.Prueba, filterable: true },
             { key: 'pis', label: 'Piscina', val: r => normPiscina(r.Piscina), filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todas' }, { value: '25m', label: '25m' }, { value: '50m', label: '50m' }] },
-            { key: 'marca', label: 'Marca', val: r => r.Marca, sortVal: r => toNum(r.Cent), html: r => `<strong>${esc(r.Marca)}</strong>` },
+            { key: 'marca', label: 'Mejor marca', val: r => r.Marca, sortVal: r => toNum(r.Cent), html: r => `<strong>${esc(r.Marca)}</strong>` },
             { key: 'aqua', label: 'AQUA', val: r => r._aqua || '-', sortVal: r => r._aqua, filterable: true },
             { key: 'crono', label: 'Crono', val: r => r.Crono, filterable: true },
             { key: 'fec', label: 'Fecha', val: r => r._fec, filterable: true },
@@ -598,11 +629,7 @@ function renderFilters() {
   } else if (state.view === 'topx') {
     f.innerHTML = `
       <div class="controls">
-        <select id="txAmb">
-          <option value="CV" selected>CV</option>
-          <option value="ESP">ESP</option>
-          <option value="ALL">ESP + CV</option>
-        </select>
+        ${AMB_SELECT_HTML}
         <label>Especialidad:
           <input id="txPr" list="dlPruebas" autocomplete="off" placeholder="Elige o escribe prueba" style="min-width:170px" />
         </label>
@@ -617,15 +644,14 @@ function renderFilters() {
     document.getElementById('btnGo').onclick = async () => {
       try {
         await ensureTabs(['esp', 'cv']);
-        const amb = document.getElementById('txAmb').value;
+        const amb = document.getElementById('selAmb').value;
         const pr = normPrueba(document.getElementById('txPr').value || 'Braza 050');
         const pis = document.getElementById('txPis').value;
         const sex = document.getElementById('txSex').value;
         const edad = document.getElementById('txEdad').value;
         const n = Math.min(60, Math.max(1, Number(document.getElementById('txN').value || 20)));
 
-        const filtered = poolIndividual().filter(r =>
-          (amb === 'ALL' || r._amb === amb) &&
+        const filtered = poolByAmb(amb).filter(r =>
           normPrueba(r.Prueba) === pr &&
           normPiscina(r.Piscina) === pis &&
           String(r.Genero || '').trim() === sex &&
@@ -650,7 +676,6 @@ function renderFilters() {
             { key: 'nad', label: 'Nadador', val: r => r.Nadador, filterable: true },
             { key: 'club', label: 'Club', val: r => r.Club, filterable: true },
             { key: 'anio', label: 'Año', val: r => r.Anio, sortVal: r => toNum(r.Anio), filterable: true },
-            { key: 'amb', label: 'Ámbito', val: r => r._amb, filterable: true },
             { key: 'marca', label: 'Marca', val: r => r.Marca, sortVal: r => toNum(r.Cent), html: r => `<strong>${esc(r.Marca)}</strong>` },
             { key: 'aqua', label: 'AQUA', val: r => r._aqua || '-', sortVal: r => r._aqua, filterable: true },
             { key: 'crono', label: 'Crono', val: r => r.Crono, filterable: true },
@@ -663,11 +688,7 @@ function renderFilters() {
   } else if (state.view === 'top3') {
     f.innerHTML = `
       <div class="controls">
-        <select id="t3Amb">
-          <option value="CV" selected>CV</option>
-          <option value="ESP">ESP</option>
-          <option value="ALL">ESP + CV</option>
-        </select>
+        ${AMB_SELECT_HTML}
         <select id="t3Sex"><option>M</option><option>F</option></select>
         <select id="t3Anio">
           <option value="ALL">2012+2013</option>
@@ -678,7 +699,7 @@ function renderFilters() {
       </div>
 
       <div class="sub-panel">
-        <h4>Filtros opcionales por piscina y rango de fechas (CESA / GESEVA)</h4>
+        <h4>Filtros opcionales por piscina y rango de fechas</h4>
         <div class="controls" style="margin-bottom:8px;">
           <label><input type="checkbox" id="t3Use25" /> Activar filtro 25m</label>
           <label>Desde: <input id="t3From25" type="date" /></label>
@@ -690,23 +711,26 @@ function renderFilters() {
           <label>Hasta: <input id="t3To50" type="date" /></label>
         </div>
         <div class="controls">
-          <button class="ghost" id="btnPresetCesa">Cargar fechas CESA (no activa)</button>
+          <button class="ghost" id="btnAplicarCesa">Aplicar criterio CESA</button>
           <label><input type="checkbox" id="t3CesaAqua" /> Combinar 50m + 25m y ordenar por mejor AQUA</label>
         </div>
       </div>`;
 
-    document.getElementById('btnPresetCesa').onclick = () => {
+    document.getElementById('btnAplicarCesa').onclick = () => {
       document.getElementById('t3From50').value = '2026-07-01';
       document.getElementById('t3To50').value = '2026-12-31';
       document.getElementById('t3From25').value = '2026-10-01';
       document.getElementById('t3To25').value = '2026-12-31';
-      setStatus('Fechas CESA cargadas en las casillas (activa los checks de piscina si quieres aplicarlas).');
+      document.getElementById('t3Use50').checked = true;
+      document.getElementById('t3Use25').checked = true;
+      document.getElementById('t3CesaAqua').checked = true;
+      document.getElementById('btnGo').click();
     };
 
     document.getElementById('btnGo').onclick = async () => {
       try {
         await ensureTabs(['esp', 'cv']);
-        const amb = document.getElementById('t3Amb').value;
+        const amb = document.getElementById('selAmb').value;
         const sex = document.getElementById('t3Sex').value;
         const anio = document.getElementById('t3Anio').value;
 
@@ -720,8 +744,7 @@ function renderFilters() {
 
         const cesaAqua = document.getElementById('t3CesaAqua').checked;
 
-        const pool = poolIndividual().filter(r =>
-          (amb === 'ALL' || r._amb === amb) &&
+        const pool = poolByAmb(amb).filter(r =>
           String(r.Genero || '').trim() === sex &&
           (anio === 'ALL' || String(r.Anio) === anio)
         );
@@ -793,11 +816,7 @@ function renderFilters() {
   } else if (state.view === 'radar') {
     f.innerHTML = `
       <div class="controls">
-        <select id="rAmb">
-          <option value="CV" selected>CV</option>
-          <option value="ESP">ESP</option>
-          <option value="ALL">ESP + CV</option>
-        </select>
+        ${AMB_SELECT_HTML}
         <label>Nadador:
           <input id="rNad" list="dlNadadores" autocomplete="off" placeholder="Escribe o elige de la lista" style="min-width:260px" />
         </label>
@@ -809,30 +828,40 @@ function renderFilters() {
     document.getElementById('btnGo').onclick = async () => {
       try {
         await ensureTabs(['esp', 'cv', 'minimas', 'records']);
-        const amb = document.getElementById('rAmb').value;
-        const q = normTxt(document.getElementById('rNad').value);
+        const amb = document.getElementById('selAmb').value;
+        const qRaw = document.getElementById('rNad').value.trim();
+        const q = normTxt(qRaw);
         const umbral = Number(document.getElementById('pctUmbral').value || 10);
         const soloAut = document.getElementById('rSoloAut').checked;
-        const filtered = poolIndividual().filter(r =>
-          (amb === 'ALL' || r._amb === amb) &&
-          (!q || normTxt(r.Nadador).includes(q))
-        );
+
+        const filtered = poolByAmb(amb).filter(r => !q || normTxt(r.Nadador).includes(q));
         const marks = bestMarkPerAthlete(filtered).slice(0, 250).map(m => {
           const aut = evalMinima(m, 'AUT', umbral);
           const est = evalMinima(m, 'EST', umbral);
-          const hits = evalRecordsEncadenados(m);
+          const recItems = getRecordsVigentesMark(m);
           return {
             ...m,
             _aut: aut,
             _est: est,
-            _hits: hits,
+            _recItems: recItems,
             _aqua: getAqua(m),
             _lugar: getLugar(m),
             _fec: fmtFechaDato(m.Fecha)
           };
         }).filter(m => !soloAut || m._aut.kind === 'ok');
 
+        const heldRecs = getRecordsOstentadosPorNadador(q);
+        const holderBanner = q
+          ? `<div class="holder-box">
+              <strong>Récords vigentes que ostenta ${esc(qRaw)}:</strong>
+              ${heldRecs.length
+                ? heldRecs.map(r => `<span class="badge rec">${esc(r.Ambito)} ${esc(r.Anio_O_Cat)} · ${esc(r.Prueba)} (${esc(r.Piscina)}) · ${esc(r.Marca_Record)}</span>`).join(' ')
+                : 'Ninguno registrado en la tabla de récords vigentes.'}
+            </div>`
+          : '';
+
         renderExcelTable({
+          topHtml: holderBanner,
           rows: marks,
           columns: [
             { key: 'nad', label: 'Nadador', val: r => `${r.Nadador} (${r.Anio})`, filterable: true, html: r => `${esc(r.Nadador)} <span style="color:#64748b">(${esc(r.Anio)})</span>` },
@@ -845,13 +874,15 @@ function renderFilters() {
             { key: 'est', label: 'EST', val: r => r._est.meta, filterable: true, filterType: 'select', filterVal: r => r._est.kind, options: ESTADO_OPTIONS, html: r => `${r._est.badge}<div style="font-size:11px;color:#64748b">${r._est.meta}</div>` },
             {
               key: 'rec',
-              label: 'Récords superados',
-              val: r => r._hits.length ? r._hits.map(h => `${h.ambito} ${h.cat}`).join(', ') : '-',
+              label: 'Récords vigentes / titular',
+              val: r => r._recItems.map(h => `${h.ambito} ${h.cat} ${h.rec.Nadador_O_Club} ${h.ostenta ? 'OSTENTA' : ''}`).join(' | ') || '-',
               filterable: true,
-              html: r => r._hits.length
-                ? r._hits.map(h => {
-                    const tag = h.principal ? `Récord ${h.ambito} ${h.cat}` : `Además supera ${h.ambito} ${h.cat}`;
-                    return `<div><span class="badge rec">${esc(tag)}</span> ${fmtCent(h.diffCent)} · ref ${esc(h.rec.Marca_Record)} (${esc(h.rec.Nadador_O_Club)}, ${esc(fmtFechaDato(h.rec.Fecha))})</div>`;
+              html: r => r._recItems.length
+                ? r._recItems.map(h => {
+                    const tag = h.ostenta
+                      ? `OSTENTA ${h.ambito} ${h.cat}`
+                      : (h.diffCent < 0 ? `BATE ${h.ambito} ${h.cat} (${fmtDiffCent(h.diffCent)})` : `Ref ${h.ambito} ${h.cat} (${fmtDiffCent(h.diffCent)})`);
+                    return `<div><span class="badge ${h.ostenta || h.diffCent < 0 ? 'rec' : ''}">${esc(tag)}</span> ${esc(h.rec.Marca_Record)} · ${esc(h.rec.Nadador_O_Club)} (${esc(fmtFechaDato(h.rec.Fecha))})</div>`;
                   }).join('')
                 : '-'
             }
@@ -958,6 +989,58 @@ function renderFilters() {
               incomp.join('') || '<tr><td colspan="2">Todos completos.</td></tr>'
             }</tbody></table></div>
           </details>`;
+      } catch (e) { setStatus(e.message, true); }
+    };
+  } else if (state.view === 'historicos') {
+    f.innerHTML = `
+      <div class="controls">
+        ${AMB_SELECT_HTML}
+        <label>Nadador:
+          <input id="hNad" list="dlNadadores" autocomplete="off" placeholder="Escribe o elige de la lista" style="min-width:260px" />
+        </label>
+        <datalist id="dlNadadores"></datalist>
+        <button class="primary" id="btnGo">Ver evolución</button>
+      </div>`;
+    populateDatalists();
+    document.getElementById('btnGo').onclick = async () => {
+      try {
+        await ensureTabs(['esp', 'cv']);
+        const amb = document.getElementById('selAmb').value;
+        const q = normTxt(document.getElementById('hNad').value);
+        const rows = poolByAmb(amb)
+          .filter(r => !q || normTxt(r.Nadador).includes(q))
+          .map(r => ({
+            ...r,
+            _ms: parseFechaMs(r.Fecha) ?? 0,
+            _fec: fmtFechaDato(r.Fecha),
+            _lugar: getLugar(r),
+            _aqua: getAqua(r)
+          }))
+          .sort((a, b) =>
+            normPrueba(a.Prueba).localeCompare(normPrueba(b.Prueba), 'es') ||
+            normPiscina(a.Piscina).localeCompare(normPiscina(b.Piscina), 'es') ||
+            (a._ms - b._ms)
+          )
+          .slice(0, 500);
+
+        if (!rows.length) {
+          document.getElementById('resultsCard').innerHTML = '<div class="empty">Sin registros históricos para ese filtro.</div>';
+          return;
+        }
+
+        renderExcelTable({
+          rows,
+          columns: [
+            { key: 'pr', label: 'Prueba', val: r => r.Prueba, filterable: true },
+            { key: 'pis', label: 'Piscina', val: r => normPiscina(r.Piscina), filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todas' }, { value: '25m', label: '25m' }, { value: '50m', label: '50m' }] },
+            { key: 'fec', label: 'Fecha', val: r => r._fec, sortVal: r => r._ms, filterable: true },
+            { key: 'nad', label: 'Nadador', val: r => r.Nadador, filterable: true },
+            { key: 'marca', label: 'Marca', val: r => r.Marca, sortVal: r => toNum(r.Cent), html: r => `<strong>${esc(r.Marca)}</strong>` },
+            { key: 'aqua', label: 'AQUA', val: r => r._aqua || '-', sortVal: r => r._aqua, filterable: true },
+            { key: 'crono', label: 'Crono', val: r => r.Crono, filterable: true },
+            { key: 'lugar', label: 'Lugar', val: r => r._lugar, filterable: true }
+          ]
+        });
       } catch (e) { setStatus(e.message, true); }
     };
   }
