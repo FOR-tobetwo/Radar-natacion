@@ -5,7 +5,8 @@ const CLUBES_SUGERIDOS = ['XATIVA', 'TRENCAONES'];
 
 const state = {
   view: 'nadador',
-  mem: {}
+  mem: {},
+  preloading: false
 };
 
 const esc = s => String(s ?? '')
@@ -178,7 +179,8 @@ function athleteKey(r) {
 function bestMarkPerAthlete(rows, extraScope = '') {
   const best = new Map();
   for (const r of rows) {
-    const key = `${athleteKey(r)}|${extraScope}`;
+    const scope = extraScope || `${normPrueba(r.Prueba)}|${normPiscina(r.Piscina)}|${String(r.Genero || '').trim()}`;
+    const key = `${athleteKey(r)}|${scope}`;
     const prev = best.get(key);
     const c = toNum(r.Cent);
     if (c <= 0) continue;
@@ -203,12 +205,30 @@ function populateDatalists() {
   const pool = poolIndividual();
   if (nadDl && pool.length) {
     const nombres = [...new Set(pool.map(r => String(r.Nadador || '').trim()).filter(Boolean))].sort();
-    nadDl.innerHTML = nombres.slice(0, 2000).map(n => `<option value="${esc(n)}"></option>`).join('');
+    nadDl.innerHTML = nombres.slice(0, 3000).map(n => `<option value="${esc(n)}"></option>`).join('');
   }
 
   if (prDl && pool.length) {
     const pruebas = [...new Set(pool.map(r => normPrueba(r.Prueba)).filter(Boolean))].sort();
     prDl.innerHTML = pruebas.map(p => `<option value="${esc(p)}"></option>`).join('');
+  }
+}
+
+async function preloadForFilters() {
+  if (state.preloading) return;
+  state.preloading = true;
+  try {
+    await loadTab('cv');
+    populateDatalists();
+    await loadTab('clubes');
+    populateDatalists();
+    await loadTab('esp');
+    populateDatalists();
+    setStatus('Listas de nadadores, pruebas y clubes cargadas.');
+  } catch {
+    setStatus('Listo.');
+  } finally {
+    state.preloading = false;
   }
 }
 
@@ -220,7 +240,7 @@ function calcFourRanks(mark, pool) {
   );
 
   const bestPos = (rows) => {
-    const best = bestMarkPerAthlete(rows);
+    const best = bestMarkPerAthlete(rows, `${normPrueba(mark.Prueba)}|${normPiscina(mark.Piscina)}|${String(mark.Genero || '').trim()}`);
     const sorted = best.sort((a, b) => toNum(a.Cent) - toNum(b.Cent));
     const idx = sorted.findIndex(x => athleteKey(x) === athleteKey(mark));
     return idx >= 0 ? `${idx + 1} / ${sorted.length}` : '-';
@@ -401,6 +421,11 @@ function renderFilters() {
     f.innerHTML = `
       <div class="controls">
         <select id="t3Sex"><option>M</option><option>F</option></select>
+        <select id="t3Anio">
+          <option value="ALL">2012+2013</option>
+          <option value="2012">2012 (15 años)</option>
+          <option value="2013">2013 (14 años)</option>
+        </select>
         <label>Fecha:
           <input id="t3Fecha" value="${hoy}" placeholder="DD/MM/AAAA" style="width:130px" />
         </label>
@@ -410,9 +435,11 @@ function renderFilters() {
       try {
         await ensureTabs(['esp', 'cv']);
         const sex = document.getElementById('t3Sex').value;
+        const anio = document.getElementById('t3Anio').value;
         const fec = document.getElementById('t3Fecha').value.trim();
         const rows = poolIndividual().filter(r =>
           String(r.Genero || '').trim() === sex &&
+          (anio === 'ALL' || String(r.Anio) === anio) &&
           (!fec || String(r.Fecha || '').includes(fec))
         );
         const groups = new Map();
@@ -422,7 +449,7 @@ function renderFilters() {
           groups.get(k).push(r);
         }
         const cards = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, list]) => {
-          const uniqueBest = bestMarkPerAthlete(list, `${k}|${sex}`);
+          const uniqueBest = bestMarkPerAthlete(list, `${k}|${sex}|${anio}`);
           const top3 = uniqueBest.sort((a, b) => toNum(a.Cent) - toNum(b.Cent)).slice(0, 3);
           return `<div class="box-pr"><h4>${esc(k)}</h4>${
             top3.map((x, i) => `<div><strong>${i + 1}.</strong> ${esc(x.Nadador)} — <strong>${esc(x.Marca)}</strong> <span style="color:#64748b">(${esc(x.Club)})</span></div>`).join('')
@@ -451,7 +478,7 @@ function renderFilters() {
         const umbral = Number(document.getElementById('pctUmbral').value || 10);
         const soloAut = document.getElementById('rSoloAut').checked;
         const filtered = poolIndividual().filter(r => !q || normTxt(r.Nadador).includes(q));
-        const marks = bestMarkPerAthlete(filtered, 'radar');
+        const marks = bestMarkPerAthlete(filtered);
         const outRows = [];
 
         for (const m of marks) {
@@ -495,7 +522,7 @@ function renderFilters() {
         const q = normTxt(document.getElementById('aNad').value);
         const umbral = Number(document.getElementById('pctUmbral').value || 10);
         const filtered = (state.mem.cv || []).filter(r => !q || normTxt(r.Nadador).includes(q));
-        const rows = bestMarkPerAthlete(filtered, 'aut');
+        const rows = bestMarkPerAthlete(filtered);
         document.getElementById('resultsCard').innerHTML = `<div class="table-wrap"><table><thead><tr>
           <th>Nadador</th><th>Prueba</th><th>Piscina</th><th>Marca</th><th>Crono</th><th>Estado AUT</th><th>Referencia</th>
         </tr></thead><tbody>${rows.slice(0, 250).map(r => {
@@ -604,3 +631,4 @@ if (btnClearCache) {
 
 renderFilters();
 loadTab('meta').then(renderMetaBar).catch(() => {});
+preloadForFilters();
