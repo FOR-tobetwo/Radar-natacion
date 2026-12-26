@@ -34,8 +34,50 @@
       color: #fff;
       padding: 18px 20px;
     }
+    .header-inner {
+      max-width: 1360px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+    .header-main { min-width: 240px; flex: 1 1 320px; }
     header h1 { margin: 0 0 6px; font-size: 20px; }
     header .sub { font-size: 12px; opacity: 0.92; word-break: break-word; }
+    .sponsor-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 10px;
+      padding: 7px 12px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16);
+      flex-shrink: 0;
+    }
+    .sponsor-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      white-space: nowrap;
+      line-height: 1.1;
+      text-align: right;
+    }
+    .sponsor-divider {
+      width: 1px;
+      height: 28px;
+      background: var(--line);
+    }
+    .sponsor-box img {
+      display: block;
+      height: 36px;
+      width: auto;
+      object-fit: contain;
+    }
     main { max-width: 1360px; margin: 18px auto; padding: 0 14px 32px; }
     .card {
       background: var(--card);
@@ -145,12 +187,26 @@
     details { margin-top: 12px; }
     summary { cursor: pointer; font-weight: 700; color: var(--brand); }
     .empty { color: var(--muted); padding: 12px 4px; }
+    @media (max-width: 640px) {
+      .sponsor-box { width: 100%; justify-content: space-between; }
+      .sponsor-label { text-align: left; }
+      .sponsor-box img { height: 32px; }
+    }
   </style>
 </head>
 <body>
   <header>
-    <h1>Radar Natación Infantil (2012–2013)</h1>
-    <div id="metaBar" class="sub">Datos publicados · Listo para consultar.</div>
+    <div class="header-inner">
+      <div class="header-main">
+        <h1>Radar Natación Infantil (2012–2013)</h1>
+        <div id="metaBar" class="sub">Datos publicados · Listo para consultar.</div>
+      </div>
+      <div class="sponsor-box" aria-label="Colaborador oficial: Dental Germanies">
+        <span class="sponsor-label">colaborador<br />oficial</span>
+        <span class="sponsor-divider" aria-hidden="true"></span>
+        <img src="./assets/logo-principal-sin-fondo.png" alt="Dental Germanies" />
+      </div>
+    </div>
   </header>
 
   <main>
@@ -181,6 +237,8 @@
   <script src="app.js"></script>
 </body>
 </html>
-```[cite: 10, 12]
+```[cite: 10, 12, 13]
 
-Súbelo a GitHub como `index.html` y haz recarga dura (`Ctrl + F5` / `Cmd + Shift + R`) para que se actualice la pestaña[cite: 10, 12].
+### Dónde subir el logo en GitHub
+* Guarda la imagen como **`assets/logo-principal-sin-fondo.png`** (si la colocas en la raíz junto a `index.html`, cambia el `src` a `./logo-principal-sin-fondo.png`)[cite: 13].
+* Si quieres que el bloque sea un enlace a la web de la clínica, envuelve `.sponsor-box` en `<a href="TU_URL" target="_blank" rel="noopener" style="text-decoration:none;">...</a>`.
