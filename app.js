@@ -1,4 +1,490 @@
-const API_URL = https://script.google.com/macros/s/AKfycbydcV8vvfBfH0AGbYz6msZ2uYBDqVjWv5974948hxtyoxzSkuU3tdLUzww2dovAMOiT/exec;
+const API_URL = 'https://script.google.com/macros/s/AKfycbydcV8vvfBfH0AGbYz6msZ2uYBDqVjWv5974948hxtyoxzSkuU3tdLUzww2dovAMOiT/exec';
 
-Llama a tu URL https://script.google.com/macros/s/AKfycbydcV8vvfBfH0AGbYz6msZ2uYBDqVjWv5974948hxtyoxzSkuU3tdLUzww2dovAMOiT/exec, descarga los datos en el navegador, calcula las 4 posiciones de cada nadador, los TOP X / TOP 3, las alertas de mínimas (ignorando MANUAL si toca), los récords encadenados (14 → 15 → ABS) y los relevos completos frente a los incompletos.
+const CACHE_PREFIX = 'radar_natacion_v1_';
+const state = {
+  view: 'nadador',
+  mem: {}
+};
 
+const esc = s => String(s ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;');
+
+const normTxt = s => String(s ?? '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .replace(/\s+/g, ' ')
+  .trim();
+
+const normPrueba = s => String(s ?? '').replace(/\s+/g, ' ').trim();
+const normPiscina = s => {
+  const t = String(s ?? '').toLowerCase();
+  if (t.includes('50')) return '50m';
+  if (t.includes('25')) return '25m';
+  return String(s ?? '').trim();
+};
+
+const toNum = v => {
+  const n = Number(String(v ?? '').replace(',', '.'));
+  return Number.isFinite(n) ? n : 0;
+};
+
+const fmtCent = c => {
+  const n = toNum(c);
+  if (n <= 0) return '-';
+  const min = Math.floor(n / 6000);
+  const seg = ((n % 6000) / 100).toFixed(2).padStart(5, '0').replace('.', ',');
+  return `${String(min).padStart(2, '0')}:${seg}`;
+};
+
+const tramoPorAnio = anio => {
+  const a = Number(anio);
+  if (a === 2013) return '14';
+  if (a === 2012) return '15';
+  return 'ABS';
+};
+
+function setStatus(msg, isError = false) {
+  const el = document.getElementById('status');
+  el.textContent = msg;
+  el.style.color = isError ? '#991b1b' : '#64748b';
+}
+
+function readStorage(tab) {
+  try {
+    const raw = localStorage.getItem(CACHE_PREFIX + tab);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (Date.now() - parsed.ts > 6 * 60 * 60 * 1000) return null;
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(tab, data) {
+  try {
+    localStorage.setItem(CACHE_PREFIX + tab, JSON.stringify({ ts: Date.now(), data }));
+  } catch {
+    // Si BBDD_ESP supera cuota de localStorage, sigue funcionando en memoria
+  }
+}
+
+async function loadTab(tab, force = false) {
+  if (!force && state.mem[tab]) return state.mem[tab];
+  if (!force) {
+    const cached = readStorage(tab);
+    if (cached) {
+      state.mem[tab] = cached;
+      return cached;
+    }
+  }
+  if (!API_URL || API_URL.includes('PON_AQUI')) {
+    throw new Error('Configura API_URL en app.js con tu URL /exec.');
+  }
+  const url = `${API_URL}${API_URL.includes('?') ? '&' : '?'}tab=${encodeURIComponent(tab)}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status} al pedir ${tab}`);
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error || `Error en pestaña ${tab}`);
+  const data = tab === 'meta' ? json : (json.rows || []);
+  state.mem[tab] = data;
+  if (tab !== 'esp') writeStorage(tab, data);
+  return data;
+}
+
+async function ensureTabs(tabs, force = false) {
+  for (const t of tabs) {
+    setStatus(`Cargando ${t}...`);
+    await loadTab(t, force);
+  }
+  setStatus('Datos cargados (solo lectura).');
+}
+
+function poolIndividual() {
+  const esp = (state.mem.esp || []).map(r => ({ ...r, _amb: 'ESP' }));
+  const cv = (state.mem.cv || []).map(r => ({ ...r, _amb: 'CV' }));
+  return [...esp, ...cv];
+}
+
+function athleteKey(r) {
+  return String(r.RFEN_ID || '').trim() || `${normTxt(r.Nadador)}|${r.Anio}`;
+}
+
+function calcFourRanks(mark, pool) {
+  const base = pool.filter(x =>
+    normPrueba(x.Prueba) === normPrueba(mark.Prueba) &&
+    normPiscina(x.Piscina) === normPiscina(mark.Piscina) &&
+    String(x.Genero || '').trim() === String(mark.Genero || '').trim()
+  );
+
+  const bestPos = (rows) => {
+    const best = new Map();
+    for (const r of rows) {
+      const k = athleteKey(r);
+      const prev = best.get(k);
+      if (!prev || toNum(r.Cent) < toNum(prev.Cent)) best.set(k, r);
+    }
+    const sorted = [...best.values()].sort((a, b) => toNum(a.Cent) - toNum(b.Cent));
+    const idx = sorted.findIndex(x => athleteKey(x) === athleteKey(mark));
+    return idx >= 0 ? `${idx + 1} / ${sorted.length}` : '-';
+  };
+
+  const esp = base.filter(x => x._amb === 'ESP');
+  const cv = base.filter(x => x._amb === 'CV');
+
+  return {
+    espInf: bestPos(esp.filter(x => [2012, 2013].includes(Number(x.Anio)))),
+    espEdad: bestPos(esp.filter(x => Number(x.Anio) === Number(mark.Anio))),
+    cvInf: bestPos(cv.filter(x => [2012, 2013].includes(Number(x.Anio)))),
+    cvEdad: bestPos(cv.filter(x => Number(x.Anio) === Number(mark.Anio)))
+  };
+}
+
+function evalMinima(mark, ambito, umbralPct) {
+  const mins = state.mem.minimas || [];
+  const m = mins.find(x =>
+    String(x.Ambito || '').trim() === ambito &&
+    normPrueba(x.Prueba) === normPrueba(mark.Prueba) &&
+    normPiscina(x.Piscina) === normPiscina(mark.Piscina) &&
+    String(x.Genero || '').trim() === String(mark.Genero || '').trim() &&
+    String(x.Anio_O_Cat || '').trim() === String(mark.Anio || '').trim()
+  );
+  if (!m) return { kind: 'none', badge: '<span class="badge">Sin mínima</span>', meta: '-' };
+
+  const esManual = /manual/i.test(String(mark.Crono || ''));
+  const exigeElec = ambito === 'EST' || /electr/i.test(String(m.Notas || ''));
+  if (esManual && exigeElec) {
+    return {
+      kind: 'bad',
+      badge: '<span class="badge bad">MANUAL excluido</span>',
+      meta: `Mín ${esc(m.Marca_Minima)}`
+    };
+  }
+
+  const minCent = toNum(m.Cent_Minima);
+  const c = toNum(mark.Cent);
+  if (minCent <= 0 || c <= 0) return { kind: 'none', badge: '-', meta: '-' };
+
+  if (c <= minCent) {
+    return {
+      kind: 'ok',
+      badge: '<span class="badge ok">SUPERADA</span>',
+      meta: `Mín ${esc(m.Marca_Minima)} (mejorada)`
+    };
+  }
+  const pct = ((c - minCent) / minCent) * 100;
+  if (pct <= umbralPct) {
+    return {
+      kind: 'near',
+      badge: `<span class="badge near">Próxima (${pct.toFixed(2)}%)</span>`,
+      meta: `Mín ${esc(m.Marca_Minima)}`
+    };
+  }
+  return {
+    kind: 'none',
+    badge: `<span class="badge">+${pct.toFixed(2)}%</span>`,
+    meta: `Mín ${esc(m.Marca_Minima)}`
+  };
+}
+
+function evalRecordsEncadenados(mark) {
+  const recs = state.mem.records || [];
+  const tramo = tramoPorAnio(mark.Anio);
+  const order = ['14', '15', 'ABS'];
+  const idx = order.indexOf(tramo);
+  const targets = idx >= 0 ? order.slice(idx) : ['ABS'];
+  const hits = [];
+
+  for (const ambito of ['AUT', 'EST']) {
+    for (const cat of targets) {
+      const rec = recs.find(r =>
+        String(r.Ambito || '').trim() === ambito &&
+        normPrueba(r.Prueba) === normPrueba(mark.Prueba) &&
+        normPiscina(r.Piscina) === normPiscina(mark.Piscina) &&
+        String(r.Genero || '').trim() === String(mark.Genero || '').trim() &&
+        String(r.Anio_O_Cat || '').trim() === cat
+      );
+      if (!rec) continue;
+      const diffCent = toNum(mark.Cent) - toNum(rec.Cent_Record);
+      if (diffCent < 0) {
+        hits.push({
+          ambito,
+          cat,
+          principal: cat === tramo,
+          diffCent,
+          rec
+        });
+      }
+    }
+  }
+  return hits;
+}
+
+function renderFilters() {
+  const f = document.getElementById('filtersCard');
+  if (state.view === 'nadador') {
+    f.innerHTML = `
+      <div class="controls">
+        <input id="qNad" placeholder="Nombre o apellidos (parcial)" style="min-width:240px" />
+        <button class="primary" id="btnGo">Buscar nadador</button>
+      </div>`;
+    document.getElementById('btnGo').onclick = async () => {
+      try {
+        await ensureTabs(['esp', 'cv']);
+        const q = normTxt(document.getElementById('qNad').value);
+        const pool = poolIndividual();
+        const rows = pool.filter(r => !q || normTxt(r.Nadador).includes(q)).slice(0, 250);
+        const out = document.getElementById('resultsCard');
+        if (!rows.length) { out.innerHTML = '<div class="empty">Sin coincidencias.</div>'; return; }
+        out.innerHTML = `<div class="table-wrap"><table><thead><tr>
+          <th>Nadador</th><th>Año</th><th>Ámbito</th><th>Prueba</th><th>Piscina</th><th>Marca</th><th>Crono</th>
+          <th>ESP 2012+13</th><th>ESP Edad</th><th>CV 2012+13</th><th>CV Edad</th>
+        </tr></thead><tbody>${rows.map(r => {
+          const rk = calcFourRanks(r, pool);
+          return `<tr>
+            <td>${esc(r.Nadador)}</td><td>${esc(r.Anio)}</td><td>${esc(r._amb)}</td>
+            <td>${esc(r.Prueba)}</td><td>${esc(r.Piscina)}</td><td><strong>${esc(r.Marca)}</strong></td><td>${esc(r.Crono)}</td>
+            <td>${esc(rk.espInf)}</td><td>${esc(rk.espEdad)}</td><td>${esc(rk.cvInf)}</td><td>${esc(rk.cvEdad)}</td>
+          </tr>`;
+        }).join('')}</tbody></table></div>`;
+      } catch (e) { setStatus(e.message, true); }
+    };
+  } else if (state.view === 'topx') {
+    f.innerHTML = `
+      <div class="controls">
+        <select id="txAmb"><option value="ALL">ESP + CV</option><option value="ESP">ESP</option><option value="CV">CV</option></select>
+        <input id="txPr" value="Braza 050" placeholder="Prueba" />
+        <select id="txPis"><option>25m</option><option>50m</option></select>
+        <select id="txSex"><option>M</option><option>F</option></select>
+        <select id="txEdad"><option value="ALL">2012+2013</option><option value="2012">2012 (15 años)</option><option value="2013">2013 (14 años)</option></select>
+        <label>TOP X: <input id="txN" type="number" value="20" min="1" max="60" style="width:70px" /></label>
+        <button class="primary" id="btnGo">Filtrar</button>
+      </div>`;
+    document.getElementById('btnGo').onclick = async () => {
+      try {
+        await ensureTabs(['esp', 'cv']);
+        const amb = document.getElementById('txAmb').value;
+        const pr = normPrueba(document.getElementById('txPr').value);
+        const pis = document.getElementById('txPis').value;
+        const sex = document.getElementById('txSex').value;
+        const edad = document.getElementById('txEdad').value;
+        const n = Math.min(60, Math.max(1, Number(document.getElementById('txN').value || 20)));
+        const rows = poolIndividual()
+          .filter(r =>
+            (amb === 'ALL' || r._amb === amb) &&
+            normPrueba(r.Prueba) === pr &&
+            normPiscina(r.Piscina) === pis &&
+            String(r.Genero || '').trim() === sex &&
+            (edad === 'ALL' || String(r.Anio) === edad)
+          )
+          .sort((a, b) => toNum(a.Cent) - toNum(b.Cent))
+          .slice(0, n);
+        document.getElementById('resultsCard').innerHTML = `<div class="table-wrap"><table><thead><tr>
+          <th>#</th><th>Nadador</th><th>Club</th><th>Año</th><th>Ámbito</th><th>Marca</th><th>Crono</th><th>Fecha</th>
+        </tr></thead><tbody>${rows.map((r, i) => `<tr>
+          <td>${i + 1}</td><td>${esc(r.Nadador)}</td><td>${esc(r.Club)}</td><td>${esc(r.Anio)}</td>
+          <td>${esc(r._amb)}</td><td><strong>${esc(r.Marca)}</strong></td><td>${esc(r.Crono)}</td><td>${esc(r.Fecha)}</td>
+        </tr>`).join('') || '<tr><td colspan="8">Sin resultados</td></tr>'}</tbody></table></div>`;
+      } catch (e) { setStatus(e.message, true); }
+    };
+  } else if (state.view === 'top3') {
+    f.innerHTML = `
+      <div class="controls">
+        <select id="t3Sex"><option>M</option><option>F</option></select>
+        <input id="t3Fecha" placeholder="Fecha (ej. 20/12/2026)" />
+        <button class="primary" id="btnGo">Ver TOP 3</button>
+      </div>`;
+    document.getElementById('btnGo').onclick = async () => {
+      try {
+        await ensureTabs(['esp', 'cv']);
+        const sex = document.getElementById('t3Sex').value;
+        const fec = document.getElementById('t3Fecha').value.trim();
+        const rows = poolIndividual().filter(r =>
+          String(r.Genero || '').trim() === sex &&
+          (!fec || String(r.Fecha || '').includes(fec))
+        );
+        const groups = new Map();
+        for (const r of rows) {
+          const k = `${normPrueba(r.Prueba)} · ${normPiscina(r.Piscina)}`;
+          if (!groups.has(k)) groups.set(k, []);
+          groups.get(k).push(r);
+        }
+        const cards = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, list]) => {
+          const top3 = list.sort((a, b) => toNum(a.Cent) - toNum(b.Cent)).slice(0, 3);
+          return `<div class="box-pr"><h4>${esc(k)}</h4>${
+            top3.map((x, i) => `<div><strong>${i + 1}.</strong> ${esc(x.Nadador)} — <strong>${esc(x.Marca)}</strong> <span style="color:#64748b">(${esc(x.Club)})</span></div>`).join('')
+          }</div>`;
+        });
+        document.getElementById('resultsCard').innerHTML = cards.length
+          ? `<div class="grid-top3">${cards.join('')}</div>`
+          : '<div class="empty">Sin resultados para ese filtro.</div>';
+      } catch (e) { setStatus(e.message, true); }
+    };
+  } else if (state.view === 'radar') {
+    f.innerHTML = `
+      <div class="controls">
+        <input id="rNad" placeholder="Nombre o apellidos del nadador" style="min-width:240px" />
+        <label><input type="checkbox" id="rSoloAut" /> Solo especialidades con mínima AUT superada</label>
+        <button class="primary" id="btnGo">Analizar</button>
+      </div>`;
+    document.getElementById('btnGo').onclick = async () => {
+      try {
+        await ensureTabs(['esp', 'cv', 'minimas', 'records']);
+        const q = normTxt(document.getElementById('rNad').value);
+        const umbral = Number(document.getElementById('pctUmbral').value || 10);
+        const soloAut = document.getElementById('rSoloAut').checked;
+        const marks = poolIndividual().filter(r => !q || normTxt(r.Nadador).includes(q));
+        const outRows = [];
+
+        for (const m of marks) {
+          const aut = evalMinima(m, 'AUT', umbral);
+          const est = evalMinima(m, 'EST', umbral);
+          if (soloAut && aut.kind !== 'ok') continue;
+          const hits = evalRecordsEncadenados(m);
+          const recHtml = hits.length
+            ? hits.map(h => {
+                const tag = h.principal ? `Récord ${h.ambito} ${h.cat}` : `Además supera ${h.ambito} ${h.cat}`;
+                return `<div><span class="badge rec">${esc(tag)}</span> ${fmtCent(h.diffCent)} · ref ${esc(h.rec.Marca_Record)} (${esc(h.rec.Nadador_O_Club)}, ${esc(h.rec.Fecha)})</div>`;
+              }).join('')
+            : '-';
+          outRows.push(`<tr>
+            <td>${esc(m.Nadador)} <span style="color:#64748b">(${esc(m.Anio)})</span></td>
+            <td>${esc(m.Prueba)} · ${esc(m.Piscina)}</td>
+            <td><strong>${esc(m.Marca)}</strong> <span style="color:#64748b">(${esc(m.Crono)})</span></td>
+            <td>${aut.badge}<div style="font-size:11px;color:#64748b">${aut.meta}</div></td>
+            <td>${est.badge}<div style="font-size:11px;color:#64748b">${est.meta}</div></td>
+            <td>${recHtml}</td>
+          </tr>`);
+        }
+        document.getElementById('resultsCard').innerHTML = `<div class="table-wrap"><table><thead><tr>
+          <th>Nadador</th><th>Prueba</th><th>Marca</th><th>AUT</th><th>EST</th><th>Récords superados (encadenados)</th>
+        </tr></thead><tbody>${outRows.slice(0, 250).join('') || '<tr><td colspan="6">Sin resultados</td></tr>'}</tbody></table></div>`;
+      } catch (e) { setStatus(e.message, true); }
+    };
+  } else if (state.view === 'aut') {
+    f.innerHTML = `
+      <div class="controls">
+        <input id="aNad" placeholder="Nombre o apellidos del nadador" style="min-width:240px" />
+        <button class="primary" id="btnGo">Ver acceso AUT</button>
+      </div>`;
+    document.getElementById('btnGo').onclick = async () => {
+      try {
+        await ensureTabs(['cv', 'minimas']);
+        const q = normTxt(document.getElementById('aNad').value);
+        const umbral = Number(document.getElementById('pctUmbral').value || 10);
+        const rows = (state.mem.cv || []).filter(r => !q || normTxt(r.Nadador).includes(q));
+        document.getElementById('resultsCard').innerHTML = `<div class="table-wrap"><table><thead><tr>
+          <th>Nadador</th><th>Prueba</th><th>Piscina</th><th>Marca</th><th>Crono</th><th>Estado AUT</th><th>Referencia</th>
+        </tr></thead><tbody>${rows.slice(0, 250).map(r => {
+          const st = evalMinima(r, 'AUT', umbral);
+          return `<tr>
+            <td>${esc(r.Nadador)}</td><td>${esc(r.Prueba)}</td><td>${esc(r.Piscina)}</td>
+            <td><strong>${esc(r.Marca)}</strong></td><td>${esc(r.Crono)}</td><td>${st.badge}</td><td>${st.meta}</td>
+          </tr>`;
+        }).join('') || '<tr><td colspan="7">Sin resultados</td></tr>'}</tbody></table></div>`;
+      } catch (e) { setStatus(e.message, true); }
+    };
+  } else if (state.view === 'relevos') {
+    f.innerHTML = `
+      <div class="controls">
+        <input id="relClub" value="XATIVA" placeholder="Club (ej. XATIVA o TRENCAONES)" />
+        <select id="relSex"><option>M</option><option>F</option></select>
+        <button class="primary" id="btnGo">Calcular relevos</button>
+      </div>`;
+    document.getElementById('btnGo').onclick = async () => {
+      try {
+        await ensureTabs(['clubes', 'relevos_club', 'relevos_fncv']);
+        const q = normTxt(document.getElementById('relClub').value);
+        const sex = document.getElementById('relSex').value;
+        const pool = (state.mem.clubes || []).filter(r =>
+          String(r.Genero || '').trim() === sex &&
+          (normTxt(r.Club_Grupo).includes(q) || normTxt(r.Club_API).includes(q))
+        );
+        const defs = [
+          { nombre: '4x50 Libre', pisc: '25m', postas: ['Libre 050', 'Libre 050', 'Libre 050', 'Libre 050'] },
+          { nombre: '4x100 Libre', pisc: '25m', postas: ['Libre 100', 'Libre 100', 'Libre 100', 'Libre 100'] },
+          { nombre: '4x200 Libre', pisc: '25m', postas: ['Libre 200', 'Libre 200', 'Libre 200', 'Libre 200'] },
+          { nombre: '4x100 Estilos', pisc: '25m', postas: ['Espalda 100', 'Braza 100', 'Mariposa 100', 'Libre 100'] }
+        ];
+        const comp = [], incomp = [];
+        for (const d of defs) {
+          const usados = new Set();
+          const elegidos = [];
+          const faltan = [];
+          for (const pr of d.postas) {
+            const cand = pool
+              .filter(s => normPiscina(s.Piscina) === d.pisc && normPrueba(s.Prueba) === pr && !usados.has(athleteKey(s)))
+              .sort((a, b) => toNum(a.Cent) - toNum(b.Cent))[0];
+            if (cand) { usados.add(athleteKey(cand)); elegidos.push(cand); }
+            else { faltan.push(pr); }
+          }
+          if (elegidos.length === 4) {
+            const suma = elegidos.reduce((acc, x) => acc + toNum(x.Cent), 0);
+            const refs = (state.mem.relevos_club || []).filter(r =>
+              normPrueba(r.Prueba) === d.nombre &&
+              normPiscina(r.Piscina) === d.pisc &&
+              String(r.Genero || '').trim() === sex
+            );
+            const pos = refs.filter(r => toNum(r.Cent) < suma).length + 1;
+            comp.push(`<tr>
+              <td><strong>${esc(d.nombre)}</strong> (${d.pisc})</td>
+              <td><strong>${fmtCent(suma)}</strong></td>
+              <td>#${pos} / ${refs.length + 1}</td>
+              <td>${elegidos.map(e => `${esc(e.Nadador)} (${esc(e.Marca)})`).join(' · ')}</td>
+            </tr>`);
+          } else {
+            incomp.push(`<tr><td>${esc(d.nombre)} (${d.pisc})</td><td>Faltan ${4 - elegidos.length} postas (${esc(faltan.join(', '))})</td></tr>`);
+          }
+        }
+        document.getElementById('resultsCard').innerHTML = `
+          <h3>Relevos completos (estimación en tiempo real)</h3>
+          <div class="table-wrap"><table><thead><tr><th>Relevo</th><th>Suma</th><th>Pos. estimada</th><th>Alineación</th></tr></thead><tbody>${
+            comp.join('') || '<tr><td colspan="4">Ningún relevo completo con este filtro.</td></tr>'
+          }</tbody></table></div>
+          <details>
+            <summary>Relevos incompletos (${incomp.length})</summary>
+            <div class="table-wrap"><table><thead><tr><th>Relevo</th><th>Motivo</th></tr></thead><tbody>${
+              incomp.join('') || '<tr><td colspan="2">Todos completos.</td></tr>'
+            }</tbody></table></div>
+          </details>`;
+      } catch (e) { setStatus(e.message, true); }
+    };
+  }
+}
+
+document.querySelectorAll('#tabs button').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.view = btn.dataset.view;
+    renderFilters();
+    document.getElementById('resultsCard').innerHTML = '<div class="empty">Pulsa el botón de búsqueda para consultar.</div>';
+  };
+});
+
+document.getElementById('btnMeta').onclick = async () => {
+  try {
+    setStatus('Consultando Config...');
+    const meta = await loadTab('meta', true);
+    const cfg = meta.config || {};
+    document.getElementById('metaBar').textContent =
+      Object.entries(cfg).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'Config cargada.';
+    setStatus('Config actualizada.');
+  } catch (e) { setStatus(e.message, true); }
+};
+
+document.getElementById('btnClearCache').onclick = () => {
+  state.mem = {};
+  try {
+    Object.keys(localStorage)
+      .filter(k => k.startsWith(CACHE_PREFIX))
+      .forEach(k => localStorage.removeItem(k));
+  } catch {}
+  setStatus('Caché local limpiada.');
+};
+
+renderFilters();
