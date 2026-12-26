@@ -51,7 +51,7 @@
       display: flex;
       align-items: center;
       gap: 12px;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
     }
     .fed-badge {
       display: inline-flex;
@@ -62,6 +62,7 @@
       border-radius: 9px;
       background: rgba(255, 255, 255, 0.14);
       border: 1px solid rgba(255, 255, 255, 0.25);
+      flex-shrink: 0;
     }
     .fed-badge img {
       display: block;
@@ -74,17 +75,18 @@
       align-items: center;
       gap: 9px;
       height: 44px;
-      background: #ffffff;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.25);
       border-radius: 9px;
       padding: 5px 11px;
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+      flex-shrink: 0;
     }
     .sponsor-label {
       font-size: 9.5px;
       font-weight: 800;
       text-transform: uppercase;
       letter-spacing: 0.07em;
-      color: var(--muted);
+      color: rgba(255, 255, 255, 0.9);
       line-height: 1.1;
       text-align: right;
       white-space: nowrap;
@@ -92,13 +94,16 @@
     .sponsor-divider {
       width: 1px;
       height: 26px;
-      background: var(--line);
+      background: rgba(255, 255, 255, 0.28);
     }
     .sponsor-box img {
       display: block;
       max-height: 32px;
       width: auto;
       object-fit: contain;
+      background: #fff;
+      border-radius: 6px;
+      padding: 2px 6px;
     }
 
     main { max-width: 1360px; margin: 14px auto 0; padding: 0 14px 32px; }
@@ -234,7 +239,7 @@
     @media (max-width: 760px) {
       header { padding: 12px 14px; }
       header h1 { font-size: 18px; }
-      .header-logos { width: 100%; justify-content: flex-start; gap: 8px; }
+      .header-logos { width: 100%; justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
       .fed-badge, .sponsor-box { height: 38px; padding: 4px 8px; }
       .fed-badge img, .sponsor-box img { max-height: 26px; }
 
@@ -294,27 +299,27 @@
         <div id="metaBar" class="sub">Datos publicados · Listo para consultar.</div>
       </div>
 
-      <div class="header-logos" aria-label="Federaciones y colaborador oficial">
-        <span class="fed-badge">
-          <img src="./assets/RFEN-Blanco-PNG.png?v=3" alt="RFEN" />
-        </span>
-
-        <span class="fed-badge">
-          <img src="./assets/FNCV_logo.png?v=3" alt="FNCV" />
-        </span>
-
+      <div class="header-logos" aria-label="Colaborador oficial y federaciones">
         <div class="sponsor-box" aria-label="Colaborador oficial: Dental Germanies">
           <span class="sponsor-label">colaborador<br />oficial</span>
           <span class="sponsor-divider" aria-hidden="true"></span>
-          <img src="./assets/DentalGermanies_logo.png?v=3" alt="Dental Germanies" />
+          <img src="./assets/DentalGermanies_logo.png?v=4" alt="Dental Germanies" />
         </div>
+
+        <span class="fed-badge">
+          <img src="./assets/RFEN-Blanco-PNG.png?v=4" alt="RFEN" />
+        </span>
+
+        <span class="fed-badge">
+          <img src="./assets/FNCV_logo.png?v=4" alt="FNCV" />
+        </span>
       </div>
     </div>
   </header>
 
   <main>
     <div class="swim-banner" aria-label="Natación RFEN">
-      <img src="./assets/RFEN_natacion.png?v=3" alt="Natación" />
+      <img src="./assets/RFEN_natacion.png?v=4" alt="Natación" />
     </div>
 
     <section class="card">
