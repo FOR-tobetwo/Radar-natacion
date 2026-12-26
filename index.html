@@ -30,32 +30,11 @@
       color: var(--ink);
     }
     header {
-      position: relative;
-      overflow: hidden;
-      background: linear-gradient(135deg, rgba(15, 23, 42, 0.88), rgba(27, 54, 93, 0.84));
+      background: linear-gradient(135deg, var(--brand), var(--brand-2));
       color: #fff;
-      padding: 20px;
-    }
-    header::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background: var(--header-bg, url("./assets/RFEN_natacion.jpg")) center / cover no-repeat;
-      opacity: 0.34;
-      pointer-events: none;
-      z-index: 0;
-    }
-    header::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(90deg, rgba(15, 23, 42, 0.86) 0%, rgba(27, 54, 93, 0.72) 55%, rgba(15, 23, 42, 0.86) 100%);
-      pointer-events: none;
-      z-index: 0;
+      padding: 16px 20px;
     }
     .header-inner {
-      position: relative;
-      z-index: 1;
       max-width: 1360px;
       margin: 0 auto;
       display: flex;
@@ -64,73 +43,85 @@
       gap: 18px;
       flex-wrap: wrap;
     }
-    .header-main { min-width: 240px; flex: 1 1 340px; }
-    header h1 { margin: 0 0 6px; font-size: 21px; letter-spacing: -0.01em; }
+    .header-main { min-width: 240px; flex: 1 1 320px; }
+    header h1 { margin: 0 0 4px; font-size: 21px; letter-spacing: -0.01em; }
     header .sub { font-size: 12px; opacity: 0.94; word-break: break-word; }
-    .fed-strip {
+
+    .header-logos {
       display: flex;
       align-items: center;
       gap: 12px;
-      margin-top: 10px;
       flex-wrap: wrap;
     }
-    .fed-pill {
+    .fed-badge {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.12);
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      backdrop-filter: blur(4px);
+      justify-content: center;
+      height: 44px;
+      padding: 5px 10px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.25);
     }
-    .fed-pill img {
+    .fed-badge img {
       display: block;
-      height: 20px;
+      max-height: 32px;
       width: auto;
       object-fit: contain;
     }
     .sponsor-box {
-      display: flex;
+      display: inline-flex;
       align-items: center;
-      gap: 10px;
-      background: rgba(255, 255, 255, 0.97);
-      border: 1px solid rgba(255, 255, 255, 0.45);
-      border-radius: 10px;
-      padding: 7px 12px;
-      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.24);
-      flex-shrink: 0;
+      gap: 9px;
+      height: 44px;
+      background: #ffffff;
+      border-radius: 9px;
+      padding: 5px 11px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
     }
     .sponsor-label {
-      font-size: 10px;
-      font-weight: 700;
+      font-size: 9.5px;
+      font-weight: 800;
       text-transform: uppercase;
-      letter-spacing: 0.08em;
+      letter-spacing: 0.07em;
       color: var(--muted);
-      white-space: nowrap;
-      line-height: 1.15;
+      line-height: 1.1;
       text-align: right;
+      white-space: nowrap;
     }
     .sponsor-divider {
       width: 1px;
-      height: 28px;
+      height: 26px;
       background: var(--line);
     }
     .sponsor-box img {
       display: block;
-      height: 36px;
+      max-height: 32px;
       width: auto;
       object-fit: contain;
     }
-    .sponsor-fallback {
-      display: none;
-      font-size: 13px;
-      font-weight: 800;
-      color: var(--brand);
-      letter-spacing: 0.02em;
-      white-space: nowrap;
+
+    main { max-width: 1360px; margin: 14px auto 0; padding: 0 14px 32px; }
+
+    .swim-banner {
+      position: relative;
+      width: 100%;
+      height: 82px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      margin-bottom: 14px;
+      background: #1b365d;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
     }
-    main { max-width: 1360px; margin: 18px auto; padding: 0 14px 32px; }
+    .swim-banner img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+    }
+
     .card {
       background: var(--card);
       border: 1px solid var(--line);
@@ -239,53 +230,43 @@
     details { margin-top: 12px; }
     summary { cursor: pointer; font-weight: 700; color: var(--brand); }
     .empty { color: var(--muted); padding: 12px 4px; }
-    @media (max-width: 640px) {
-      .sponsor-box { width: 100%; justify-content: space-between; }
-      .sponsor-label { text-align: left; }
-      .sponsor-box img { height: 32px; }
+    @media (max-width: 760px) {
+      .header-logos { width: 100%; justify-content: flex-start; }
+      .swim-banner { height: 64px; }
     }
   </style>
 </head>
 <body>
-  <header id="siteHeader">
+  <header>
     <div class="header-inner">
       <div class="header-main">
         <h1>Radar Natación Infantil (2012–2013)</h1>
         <div id="metaBar" class="sub">Datos publicados · Listo para consultar.</div>
-        <div class="fed-strip" aria-label="Federaciones de referencia">
-          <span class="fed-pill">
-            <img
-              src="./assets/RFEN-Blanco-PNG_2.png"
-              alt="RFEN"
-              onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='./RFEN-Blanco-PNG_2.png';}else{this.parentElement.style.display='none';}"
-            />
-          </span>
-          <span class="fed-pill">
-            <img
-              src="./assets/FNCV_logo_2.png"
-              alt="FNCV — Federació de Natació Comunitat Valenciana"
-              onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='./FNCV_logo_2.png';}else{this.parentElement.style.display='none';}"
-            />
-          </span>
-        </div>
       </div>
 
-      <div class="sponsor-box" aria-label="Colaborador oficial: Dental Germanies">
-        <span class="sponsor-label">colaborador<br />oficial</span>
-        <span class="sponsor-divider" aria-hidden="true"></span>
-        <img
-          id="sponsorLogo"
-          src="./assets/DentalGermanies_logo.png"
-          alt="Dental Germanies"
-          data-step="0"
-          onerror="const paths=['./DentalGermanies_logo.png','./assets/logo-principal-sin-fondo.png','./logo-principal-sin-fondo.png'];const i=Number(this.dataset.step||0);if(i<paths.length){this.dataset.step=String(i+1);this.src=paths[i];}else{this.style.display='none';const fb=document.getElementById('sponsorFallback');if(fb)fb.style.display='inline-block';}"
-        />
-        <span id="sponsorFallback" class="sponsor-fallback">Dental Germanies</span>
+      <div class="header-logos" aria-label="Federaciones y colaborador oficial">
+        <span class="fed-badge">
+          <img src="./assets/RFEN-Blanco-PNG.png" alt="RFEN" />
+        </span>
+
+        <span class="fed-badge">
+          <img src="./assets/FNCV_logo.png" alt="FNCV" />
+        </span>
+
+        <div class="sponsor-box" aria-label="Colaborador oficial: Dental Germanies">
+          <span class="sponsor-label">colaborador<br />oficial</span>
+          <span class="sponsor-divider" aria-hidden="true"></span>
+          <img src="./assets/DentalGermanies_logo.png" alt="Dental Germanies" />
+        </div>
       </div>
     </div>
   </header>
 
   <main>
+    <div class="swim-banner" aria-label="Natación RFEN">
+      <img src="./assets/RFEN_natacion.png" alt="Natación" />
+    </div>
+
     <section class="card">
       <div class="tabs" id="tabs">
         <button data-view="nadador" class="active">1. Nadador</button>
@@ -310,20 +291,6 @@
     <section class="card" id="resultsCard"><div class="empty">Selecciona filtros y pulsa buscar.</div></section>
   </main>
 
-  <script>
-    (function () {
-      const hdr = document.getElementById('siteHeader');
-      if (!hdr) return;
-      const probe = new Image();
-      probe.onload = () => hdr.style.setProperty('--header-bg', 'url("./assets/RFEN_natacion.jpg")');
-      probe.onerror = () => {
-        const fallback = new Image();
-        fallback.onload = () => hdr.style.setProperty('--header-bg', 'url("./RFEN_natacion.jpg")');
-        fallback.src = './RFEN_natacion.jpg';
-      };
-      probe.src = './assets/RFEN_natacion.jpg';
-    })();
-  </script>
   <script src="app.js"></script>
 </body>
 </html>
