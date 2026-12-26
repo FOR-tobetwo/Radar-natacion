@@ -195,21 +195,24 @@ function populateDatalists() {
   const clubDl = document.getElementById('dlClubes');
 
   if (clubDl) {
-    const fromSheet = (state.mem.clubes || [])
-      .map(r => String(r.Club_Grupo || r.Club_API || '').trim())
-      .filter(Boolean);
-    const clubs = [...new Set([...CLUBES_SUGERIDOS, ...fromSheet])].slice(0, 30);
-    clubDl.innerHTML = clubs.map(c => `<option value="${esc(c)}"></option>`).join('');
+    clubDl.innerHTML = CLUBES_SUGERIDOS.map(c => `<option value="${esc(c)}"></option>`).join('');
   }
 
   const pool = poolIndividual();
   if (nadDl && pool.length) {
-    const nombres = [...new Set(pool.map(r => String(r.Nadador || '').trim()).filter(Boolean))].sort();
-    nadDl.innerHTML = nombres.slice(0, 3000).map(n => `<option value="${esc(n)}"></option>`).join('');
+    const mapNames = new Map();
+    for (const r of pool) {
+      const raw = String(r.Nadador || '').trim();
+      const key = normTxt(raw);
+      if (key && !mapNames.has(key)) mapNames.set(key, raw);
+    }
+    const nombres = [...mapNames.values()].sort((a, b) => a.localeCompare(b, 'es'));
+    nadDl.innerHTML = nombres.map(n => `<option value="${esc(n)}"></option>`).join('');
   }
 
   if (prDl && pool.length) {
-    const pruebas = [...new Set(pool.map(r => normPrueba(r.Prueba)).filter(Boolean))].sort();
+    const pruebas = [...new Set(pool.map(r => normPrueba(r.Prueba)).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, 'es'));
     prDl.innerHTML = pruebas.map(p => `<option value="${esc(p)}"></option>`).join('');
   }
 }
@@ -220,11 +223,9 @@ async function preloadForFilters() {
   try {
     await loadTab('cv');
     populateDatalists();
-    await loadTab('clubes');
-    populateDatalists();
     await loadTab('esp');
     populateDatalists();
-    setStatus('Listas de nadadores, pruebas y clubes cargadas.');
+    setStatus('Listas completas de nadadores y pruebas cargadas.');
   } catch {
     setStatus('Listo.');
   } finally {
@@ -344,7 +345,7 @@ function renderFilters() {
     f.innerHTML = `
       <div class="controls">
         <label>Nadador:
-          <input id="qNad" list="dlNadadores" placeholder="Escribe o elige de la lista" style="min-width:260px" />
+          <input id="qNad" list="dlNadadores" autocomplete="off" placeholder="Escribe o elige de la lista" style="min-width:260px" />
         </label>
         <datalist id="dlNadadores"></datalist>
         <button class="primary" id="btnGo">Buscar nadador</button>
@@ -376,7 +377,7 @@ function renderFilters() {
       <div class="controls">
         <select id="txAmb"><option value="ALL">ESP + CV</option><option value="ESP">ESP</option><option value="CV">CV</option></select>
         <label>Especialidad:
-          <input id="txPr" list="dlPruebas" value="Braza 050" placeholder="Prueba" style="min-width:170px" />
+          <input id="txPr" list="dlPruebas" autocomplete="off" placeholder="Elige o escribe prueba" style="min-width:170px" />
         </label>
         <datalist id="dlPruebas"></datalist>
         <select id="txPis"><option>25m</option><option>50m</option></select>
@@ -390,7 +391,7 @@ function renderFilters() {
       try {
         await ensureTabs(['esp', 'cv']);
         const amb = document.getElementById('txAmb').value;
-        const pr = normPrueba(document.getElementById('txPr').value);
+        const pr = normPrueba(document.getElementById('txPr').value || 'Braza 050');
         const pis = document.getElementById('txPis').value;
         const sex = document.getElementById('txSex').value;
         const edad = document.getElementById('txEdad').value;
@@ -437,7 +438,8 @@ function renderFilters() {
         const sex = document.getElementById('t3Sex').value;
         const anio = document.getElementById('t3Anio').value;
         const fec = document.getElementById('t3Fecha').value.trim();
-        const rows = poolIndividual().filter(r =>
+        const pool = poolIndividual();
+        const rows = pool.filter(r =>
           String(r.Genero || '').trim() === sex &&
           (anio === 'ALL' || String(r.Anio) === anio) &&
           (!fec || String(r.Fecha || '').includes(fec))
@@ -455,16 +457,17 @@ function renderFilters() {
             top3.map((x, i) => `<div><strong>${i + 1}.</strong> ${esc(x.Nadador)} — <strong>${esc(x.Marca)}</strong> <span style="color:#64748b">(${esc(x.Club)})</span></div>`).join('')
           }</div>`;
         });
+        const fechasDisp = [...new Set(pool.map(r => String(r.Fecha || '').trim()).filter(Boolean))].slice(-3);
         document.getElementById('resultsCard').innerHTML = cards.length
           ? `<div class="grid-top3">${cards.join('')}</div>`
-          : `<div class="empty">Sin resultados para la fecha ${esc(fec || 'indicada')}.</div>`;
+          : `<div class="empty">Sin resultados para la fecha ${esc(fec || 'indicada')}.${fechasDisp.length ? ` Últimas fechas con marcas: ${esc(fechasDisp.join(', '))}.` : ''}</div>`;
       } catch (e) { setStatus(e.message, true); }
     };
   } else if (state.view === 'radar') {
     f.innerHTML = `
       <div class="controls">
         <label>Nadador:
-          <input id="rNad" list="dlNadadores" placeholder="Escribe o elige de la lista" style="min-width:260px" />
+          <input id="rNad" list="dlNadadores" autocomplete="off" placeholder="Escribe o elige de la lista" style="min-width:260px" />
         </label>
         <datalist id="dlNadadores"></datalist>
         <label><input type="checkbox" id="rSoloAut" /> Solo especialidades con mínima AUT superada</label>
@@ -510,7 +513,7 @@ function renderFilters() {
     f.innerHTML = `
       <div class="controls">
         <label>Nadador:
-          <input id="aNad" list="dlNadadores" placeholder="Escribe o elige de la lista" style="min-width:260px" />
+          <input id="aNad" list="dlNadadores" autocomplete="off" placeholder="Escribe o elige de la lista" style="min-width:260px" />
         </label>
         <datalist id="dlNadadores"></datalist>
         <button class="primary" id="btnGo">Ver acceso AUT</button>
@@ -538,7 +541,7 @@ function renderFilters() {
     f.innerHTML = `
       <div class="controls">
         <label>Club:
-          <input id="relClub" list="dlClubes" value="XATIVA" placeholder="Elige o escribe club" style="min-width:190px" />
+          <input id="relClub" list="dlClubes" autocomplete="off" value="" placeholder="Elige o escribe club" style="min-width:190px" />
         </label>
         <datalist id="dlClubes"></datalist>
         <select id="relSex"><option>M</option><option>F</option></select>
