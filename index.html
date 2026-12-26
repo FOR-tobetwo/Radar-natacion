@@ -30,11 +30,32 @@
       color: var(--ink);
     }
     header {
-      background: linear-gradient(135deg, var(--brand), var(--brand-2));
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.88), rgba(27, 54, 93, 0.84));
       color: #fff;
-      padding: 18px 20px;
+      padding: 20px;
+    }
+    header::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--header-bg, url("./assets/RFEN_natacion.jpg")) center / cover no-repeat;
+      opacity: 0.34;
+      pointer-events: none;
+      z-index: 0;
+    }
+    header::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, rgba(15, 23, 42, 0.86) 0%, rgba(27, 54, 93, 0.72) 55%, rgba(15, 23, 42, 0.86) 100%);
+      pointer-events: none;
+      z-index: 0;
     }
     .header-inner {
+      position: relative;
+      z-index: 1;
       max-width: 1360px;
       margin: 0 auto;
       display: flex;
@@ -43,18 +64,41 @@
       gap: 18px;
       flex-wrap: wrap;
     }
-    .header-main { min-width: 240px; flex: 1 1 320px; }
-    header h1 { margin: 0 0 6px; font-size: 20px; }
-    header .sub { font-size: 12px; opacity: 0.92; word-break: break-word; }
+    .header-main { min-width: 240px; flex: 1 1 340px; }
+    header h1 { margin: 0 0 6px; font-size: 21px; letter-spacing: -0.01em; }
+    header .sub { font-size: 12px; opacity: 0.94; word-break: break-word; }
+    .fed-strip {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+    .fed-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      backdrop-filter: blur(4px);
+    }
+    .fed-pill img {
+      display: block;
+      height: 20px;
+      width: auto;
+      object-fit: contain;
+    }
     .sponsor-box {
       display: flex;
       align-items: center;
       gap: 10px;
-      background: rgba(255, 255, 255, 0.96);
-      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: rgba(255, 255, 255, 0.97);
+      border: 1px solid rgba(255, 255, 255, 0.45);
       border-radius: 10px;
       padding: 7px 12px;
-      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16);
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.24);
       flex-shrink: 0;
     }
     .sponsor-label {
@@ -64,7 +108,7 @@
       letter-spacing: 0.08em;
       color: var(--muted);
       white-space: nowrap;
-      line-height: 1.1;
+      line-height: 1.15;
       text-align: right;
     }
     .sponsor-divider {
@@ -77,6 +121,14 @@
       height: 36px;
       width: auto;
       object-fit: contain;
+    }
+    .sponsor-fallback {
+      display: none;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--brand);
+      letter-spacing: 0.02em;
+      white-space: nowrap;
     }
     main { max-width: 1360px; margin: 18px auto; padding: 0 14px 32px; }
     .card {
@@ -195,16 +247,40 @@
   </style>
 </head>
 <body>
-  <header>
+  <header id="siteHeader">
     <div class="header-inner">
       <div class="header-main">
         <h1>Radar Natación Infantil (2012–2013)</h1>
         <div id="metaBar" class="sub">Datos publicados · Listo para consultar.</div>
+        <div class="fed-strip" aria-label="Federaciones de referencia">
+          <span class="fed-pill">
+            <img
+              src="./assets/RFEN-Blanco-PNG_2.png"
+              alt="RFEN"
+              onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='./RFEN-Blanco-PNG_2.png';}else{this.parentElement.style.display='none';}"
+            />
+          </span>
+          <span class="fed-pill">
+            <img
+              src="./assets/FNCV_logo_2.png"
+              alt="FNCV — Federació de Natació Comunitat Valenciana"
+              onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='./FNCV_logo_2.png';}else{this.parentElement.style.display='none';}"
+            />
+          </span>
+        </div>
       </div>
+
       <div class="sponsor-box" aria-label="Colaborador oficial: Dental Germanies">
         <span class="sponsor-label">colaborador<br />oficial</span>
         <span class="sponsor-divider" aria-hidden="true"></span>
-        <img src="./assets/logo-principal-sin-fondo.png" alt="Dental Germanies" />
+        <img
+          id="sponsorLogo"
+          src="./assets/DentalGermanies_logo.png"
+          alt="Dental Germanies"
+          data-step="0"
+          onerror="const paths=['./DentalGermanies_logo.png','./assets/logo-principal-sin-fondo.png','./logo-principal-sin-fondo.png'];const i=Number(this.dataset.step||0);if(i<paths.length){this.dataset.step=String(i+1);this.src=paths[i];}else{this.style.display='none';const fb=document.getElementById('sponsorFallback');if(fb)fb.style.display='inline-block';}"
+        />
+        <span id="sponsorFallback" class="sponsor-fallback">Dental Germanies</span>
       </div>
     </div>
   </header>
@@ -234,11 +310,20 @@
     <section class="card" id="resultsCard"><div class="empty">Selecciona filtros y pulsa buscar.</div></section>
   </main>
 
+  <script>
+    (function () {
+      const hdr = document.getElementById('siteHeader');
+      if (!hdr) return;
+      const probe = new Image();
+      probe.onload = () => hdr.style.setProperty('--header-bg', 'url("./assets/RFEN_natacion.jpg")');
+      probe.onerror = () => {
+        const fallback = new Image();
+        fallback.onload = () => hdr.style.setProperty('--header-bg', 'url("./RFEN_natacion.jpg")');
+        fallback.src = './RFEN_natacion.jpg';
+      };
+      probe.src = './assets/RFEN_natacion.jpg';
+    })();
+  </script>
   <script src="app.js"></script>
 </body>
 </html>
-```[cite: 10, 12, 13]
-
-### Dónde subir el logo en GitHub
-* Guarda la imagen como **`assets/logo-principal-sin-fondo.png`** (si la colocas en la raíz junto a `index.html`, cambia el `src` a `./logo-principal-sin-fondo.png`)[cite: 13].
-* Si quieres que el bloque sea un enlace a la web de la clínica, envuelve `.sponsor-box` en `<a href="TU_URL" target="_blank" rel="noopener" style="text-decoration:none;">...</a>`.
