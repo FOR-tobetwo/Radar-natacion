@@ -36,7 +36,7 @@
     }
     header h1 { margin: 0 0 6px; font-size: 20px; }
     header .sub { font-size: 12px; opacity: 0.92; word-break: break-word; }
-    main { max-width: 1280px; margin: 18px auto; padding: 0 14px 32px; }
+    main { max-width: 1360px; margin: 18px auto; padding: 0 14px 32px; }
     .card {
       background: var(--card);
       border: 1px solid var(--line);
@@ -67,11 +67,19 @@
       gap: 10px;
       align-items: center;
     }
+    .sub-panel {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #f8fafc;
+    }
+    .sub-panel h4 { margin: 0 0 8px; font-size: 13px; color: var(--brand); }
     label { font-size: 13px; color: var(--ink); display: inline-flex; align-items: center; gap: 6px; }
     input, select {
       border: 1px solid var(--line);
       border-radius: 7px;
-      padding: 8px 10px;
+      padding: 7px 9px;
       font-size: 13px;
       background: #fff;
       color: var(--ink);
@@ -90,15 +98,18 @@
       color: var(--brand);
       border: 1px solid var(--brand);
       border-radius: 7px;
-      padding: 8px 12px;
+      padding: 7px 11px;
       font-weight: 600;
       cursor: pointer;
+      font-size: 12px;
     }
     .status { font-size: 12px; color: var(--muted); margin-top: 8px; }
-    .table-wrap { overflow-x: auto; max-height: 560px; }
+    .table-wrap { overflow-x: auto; max-height: 600px; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { border-bottom: 1px solid var(--line); padding: 7px 8px; text-align: left; vertical-align: top; }
-    th { background: #f1f5f9; position: sticky; top: 0; z-index: 1; }
+    th { background: #f1f5f9; position: sticky; top: 0; z-index: 2; }
+    .th-sort { cursor: pointer; user-select: none; font-weight: 700; white-space: nowrap; }
+    .th-filter { margin-top: 5px; width: 100%; min-width: 75px; font-size: 11px; padding: 4px 6px; }
     .badge {
       display: inline-block;
       padding: 2px 7px;
@@ -111,19 +122,17 @@
     .near { background: var(--near-bg); color: var(--near-ink); }
     .rec { background: var(--rec-bg); color: var(--rec-ink); }
     .bad { background: var(--bad-bg); color: var(--bad-ink); }
-    .grid-top3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
-    .box-pr { border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: #fafcff; }
-    .box-pr h4 { margin: 0 0 6px; font-size: 14px; color: var(--brand); }
-    .top3-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+    .top3-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 14px; }
     .top3-card { border: 1px solid var(--line); border-radius: 10px; padding: 14px; background: #fff; }
     .top3-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
     .top3-head h4 { margin: 0; font-size: 15px; color: var(--brand); }
     .top3-pis { font-size: 11px; font-weight: 700; background: #eef2f7; color: var(--brand); padding: 2px 8px; border-radius: 999px; }
-    .top3-row { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px dashed #e2e8f0; }
+    .top3-row { display: grid; grid-template-columns: 32px 1fr auto; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px dashed #e2e8f0; }
     .top3-row:last-child { border-bottom: none; padding-bottom: 0; }
     .top3-medal { font-weight: 800; color: var(--brand); }
     .top3-club { display: block; font-size: 12px; color: var(--muted); }
-    .top3-mark { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .top3-mark { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+    .top3-aqua { display: block; font-size: 11px; color: var(--brand-2); font-weight: 600; }
     details { margin-top: 12px; }
     summary { cursor: pointer; font-weight: 700; color: var(--brand); }
     .empty { color: var(--muted); padding: 12px 4px; }
@@ -162,9 +171,3 @@
   <script src="app.js"></script>
 </body>
 </html>
-```[cite: 4]
-
-### Cómo subirlo
-1. Entra en tu repositorio de GitHub, abre **`index.html`** y pulsa **Edit** (lápiz).
-2. Sustituye todo el contenido por el bloque de arriba y guarda con **Commit changes**.
-3. Espera a que termine **Actions** y recarga la web con **`Ctrl + F5`**.
