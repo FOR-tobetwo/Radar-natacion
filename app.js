@@ -654,14 +654,14 @@ function renderFilters() {
             { key: 'pr', label: 'Prueba', val: r => r.Prueba, filterable: true },
             { key: 'pis', label: 'Piscina', val: r => normPiscina(r.Piscina), filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todas' }, { value: '25m', label: '25m' }, { value: '50m', label: '50m' }] },
             { key: 'marca', label: 'Mejor marca', val: r => r.Marca, sortVal: r => toNum(r.Cent), html: r => `<strong>${esc(r.Marca)}</strong>` },
+            { key: 'ce', label: 'CV Edad', val: r => r._rk.cvEdad, sortVal: r => toNum(r._rk.cvEdad) || 99999 },
+            { key: 'ci', label: 'CV 2012+13', val: r => r._rk.cvInf, sortVal: r => toNum(r._rk.cvInf) || 99999 },
+            { key: 'ee', label: 'ESP Edad', val: r => r._rk.espEdad, sortVal: r => toNum(r._rk.espEdad) || 99999 },
+            { key: 'ei', label: 'ESP 2012+13', val: r => r._rk.espInf, sortVal: r => toNum(r._rk.espInf) || 99999 },
             { key: 'aqua', label: 'AQUA', val: r => r._aqua || '-', sortVal: r => r._aqua, filterable: true },
             { key: 'crono', label: 'Crono', val: r => r.Crono, filterable: true },
             { key: 'fec', label: 'Fecha', val: r => r._fec, filterable: true },
-            { key: 'lugar', label: 'Lugar', val: r => r._lugar, filterable: true },
-            { key: 'ei', label: 'ESP 2012+13', val: r => r._rk.espInf },
-            { key: 'ee', label: 'ESP Edad', val: r => r._rk.espEdad },
-            { key: 'ci', label: 'CV 2012+13', val: r => r._rk.cvInf },
-            { key: 'ce', label: 'CV Edad', val: r => r._rk.cvEdad }
+            { key: 'lugar', label: 'Lugar', val: r => r._lugar, filterable: true }
           ]
         });
       } catch (e) { setStatus(e.message, true); }
