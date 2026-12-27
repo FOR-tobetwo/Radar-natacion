@@ -677,18 +677,40 @@ function matchAmbitoRecord(rawAmb, target) {
   return false;
 }
 
+const STOP_HOLDER_TOKENS = new Set([
+  'de', 'del', 'la', 'las', 'el', 'los', 'y', 'cn', 'c', 'club', 'natacion', 'valenciano', 'valenciana'
+]);
+
+function holderNameTokens(raw) {
+  const cleaned = normTxt(String(raw ?? '').replace(/\([^)]*\)/g, ' '));
+  return cleaned.split(' ').filter(t => t.length >= 2 && !STOP_HOLDER_TOKENS.has(t));
+}
+
 function matchesHolderName(holderRaw, qNorm) {
   if (!qNorm) return false;
-  const holderNorm = normTxt(holderRaw);
-  if (!holderNorm) return false;
-  if (holderNorm.includes(qNorm) || qNorm.includes(holderNorm)) return true;
+  const holderClean = normTxt(String(holderRaw ?? '').replace(/\([^)]*\)/g, ' '));
+  if (!holderClean) return false;
+  if (holderClean === qNorm || holderClean.includes(qNorm) || qNorm.includes(holderClean)) return true;
 
-  const qTokens = qNorm.split(' ').filter(t => t.length >= 2);
-  if (qTokens.length >= 2) {
-    const first = qTokens[0];
-    const last = qTokens[qTokens.length - 1];
-    if (holderNorm.includes(first) && holderNorm.includes(last)) return true;
+  const hTokens = holderNameTokens(holderRaw);
+  const qTokens = holderNameTokens(qNorm);
+  if (!hTokens.length || !qTokens.length) return false;
+
+  // Coincidencia completa en cualquier dirección
+  if (hTokens.every(t => qTokens.includes(t)) || qTokens.every(t => hTokens.includes(t))) {
+    return true;
   }
+
+  // Nombre de pila + al menos un apellido coincidente (ej. "Ian Chust" vs "IAN CHUST SORIANO")
+  const firstMatch = hTokens[0] === qTokens[0];
+  const hSet = new Set(hTokens.slice(1));
+  const qSet = new Set(qTokens.slice(1));
+  const sharedSurname = [...hSet].some(t => qSet.has(t));
+  if (firstMatch && sharedSurname) return true;
+
+  // Si el titular solo tiene 1 token (raro) y coincide exacto
+  if (hTokens.length === 1 && qTokens.includes(hTokens[0])) return true;
+
   return false;
 }
 
@@ -707,38 +729,65 @@ function pickBestRecord(recs, ambito, mark, cat) {
 
 function getRecordsVigentesMark(mark) {
   const recs = state.mem.records || [];
-  const tramo = tramoPorAnio(mark.Anio);
+  const startTramo = tramoPorAnio(mark.Anio);
   const nadNorm = normTxt(mark.Nadador);
   const c = toNum(mark.Cent);
   const items = [];
 
-  const recAut = pickBestRecord(recs, 'AUT', mark, tramo) || pickBestRecord(recs, 'AUT', mark, '');
-  if (recAut) {
-    const recCent = toNum(recAut.Cent_Record);
-    const diffCent = recCent > 0 ? c - recCent : 0;
-    const holder = String(recAut.Nadador_O_Club || '').trim();
-    const ostenta = matchesHolderName(holder, nadNorm);
-    const superado = ostenta || (recCent > 0 && c <= recCent);
-    items.push({ ambito: 'AUT', cat: recAut.Anio_O_Cat || tramo, diffCent, ostenta, superado, rec: recAut });
+  const escalones = ['12', '13', '14', '15', 'ABS'];
+  let startIdx = escalones.indexOf(startTramo);
+  if (startIdx < 0) startIdx = escalones.indexOf('ABS');
 
-    if (superado) {
-      const recEst = pickBestRecord(recs, 'EST', mark, tramo) || pickBestRecord(recs, 'EST', mark, 'ABS') || pickBestRecord(recs, 'EST', mark, '');
-      if (recEst) {
-        const estCent = toNum(recEst.Cent_Record);
-        const estDiff = estCent > 0 ? c - estCent : 0;
-        const estHolder = String(recEst.Nadador_O_Club || '').trim();
-        const estOstenta = matchesHolderName(estHolder, nadNorm);
-        items.push({ ambito: 'EST', cat: recEst.Anio_O_Cat || 'ABS', diffCent: estDiff, ostenta: estOstenta, superado: estOstenta || (estCent > 0 && c <= estCent), rec: recEst });
-      }
+  for (let i = startIdx; i < escalones.length; i++) {
+    const cat = escalones[i];
+    const recAut = pickBestRecord(recs, 'AUT', mark, cat);
+    const recEst = pickBestRecord(recs, 'EST', mark, cat);
+
+    if (recAut) {
+      const recCent = toNum(recAut.Cent_Record);
+      const diffCent = recCent > 0 ? c - recCent : 0;
+      const holder = String(recAut.Nadador_O_Club || '').trim();
+      const ostenta = matchesHolderName(holder, nadNorm);
+      const superado = ostenta || (recCent > 0 && c <= recCent);
+      items.push({ ambito: 'AUT', cat: recAut.Anio_O_Cat || cat, diffCent, ostenta, superado, rec: recAut });
+      if (!superado) break;
+    }
+
+    if (recEst) {
+      const recCent = toNum(recEst.Cent_Record);
+      const diffCent = recCent > 0 ? c - recCent : 0;
+      const holder = String(recEst.Nadador_O_Club || '').trim();
+      const ostenta = matchesHolderName(holder, nadNorm);
+      const superado = ostenta || (recCent > 0 && c <= recCent);
+      items.push({ ambito: 'EST', cat: recEst.Anio_O_Cat || cat, diffCent, ostenta, superado, rec: recEst });
+      if (!superado) break;
+    }
+  }
+
+  if (!items.length) {
+    const fallback = pickBestRecord(recs, 'AUT', mark, '') || pickBestRecord(recs, 'EST', mark, '');
+    if (fallback) {
+      const amb = matchAmbitoRecord(fallback.Ambito, 'AUT') ? 'AUT' : 'EST';
+      const recCent = toNum(fallback.Cent_Record);
+      const diffCent = recCent > 0 ? c - recCent : 0;
+      const holder = String(fallback.Nadador_O_Club || '').trim();
+      const ostenta = matchesHolderName(holder, nadNorm);
+      const superado = ostenta || (recCent > 0 && c <= recCent);
+      items.push({ ambito: amb, cat: fallback.Anio_O_Cat || startTramo, diffCent, ostenta, superado, rec: fallback });
     }
   }
   return items;
 }
 
-function getRecordsOstentadosPorNadador(qNorm) {
+function getRecordsOstentadosPorNadador(qNorm, marks = []) {
   if (!qNorm) return [];
   const recs = state.mem.records || [];
-  return recs.filter(r => matchesHolderName(r.Nadador_O_Club, qNorm));
+  const byName = recs.filter(r => matchesHolderName(r.Nadador_O_Club, qNorm));
+  if (byName.length) return byName;
+
+  const uniqueNames = [...new Set((marks || []).map(m => normTxt(m.Nadador)).filter(Boolean))];
+  if (!uniqueNames.length) return [];
+  return recs.filter(r => uniqueNames.some(n => matchesHolderName(r.Nadador_O_Club, n)));
 }
 
 function compararRelevoReal(def, sex, sumaCent) {
@@ -1091,7 +1140,7 @@ function renderFilters() {
           _fec: fmtFechaDato(m.Fecha)
         })).filter(m => !soloAut || m._aut.kind === 'ok');
 
-        const heldRecs = getRecordsOstentadosPorNadador(q);
+        const heldRecs = getRecordsOstentadosPorNadador(q, marks);
         const holderBanner = q
           ? `<div class="holder-box">
               <strong>Récords vigentes que ostenta ${esc(qRaw)}:</strong>
