@@ -504,22 +504,12 @@ async function preloadForFilters() {
   }
 }
 
-function renderExcelTable({ columns, rows, topHtml = '', groupHeaders = null }) {
+function renderExcelTable({ columns, rows, topHtml = '' }) {
   const container = document.getElementById('resultsCard');
   state.colFilters = {};
   state.tableSort = { key: '', dir: 'asc' };
 
-  const groupRow = Array.isArray(groupHeaders) && groupHeaders.length
-    ? `<tr>${groupHeaders.map(g => {
-        const span = Number(g.colspan) || 1;
-        const label = esc(g.label || '');
-        const cls = g.className ? ` class="${esc(g.className)}"` : '';
-        const style = g.align ? ` style="text-align:${esc(g.align)};"` : '';
-        return `<th colspan="${span}"${cls}${style}>${label}</th>`;
-      }).join('')}</tr>`
-    : '';
-
-  const thead = `${groupRow}<tr>${columns.map(c => {
+  const thead = `<tr>${columns.map(c => {
     let filterHtml = '';
     if (c.filterable) {
       if (c.filterType === 'select' && Array.isArray(c.options)) {
@@ -530,8 +520,11 @@ function renderExcelTable({ columns, rows, topHtml = '', groupHeaders = null }) 
         filterHtml = `<input class="th-filter" data-col-filter="${esc(c.key)}" placeholder="Filtrar..." />`;
       }
     }
+    const labelHtml = c.labelHtml
+      ? c.labelHtml
+      : esc(c.label).replace(/\n/g, '<br />');
     return `<th>
-      <div class="th-sort" data-sort="${esc(c.key)}">${esc(c.label)}<span class="sort-arrow"></span></div>
+      <div class="th-sort" data-sort="${esc(c.key)}">${labelHtml}<span class="sort-arrow"></span></div>
       ${filterHtml}
     </th>`;
   }).join('')}</tr>`;
@@ -946,11 +939,6 @@ function renderFilters() {
         }
         renderExcelTable({
           rows: bestRows,
-          groupHeaders: [
-            { label: '', colspan: 6 },
-            { label: 'Posición', colspan: 4, align: 'center' },
-            { label: '', colspan: 4 }
-          ],
           columns: [
             { key: 'nad', label: 'Nadador', val: r => r.Nadador, filterable: true },
             { key: 'club', label: 'Club', val: r => r.Club, filterable: true },
@@ -958,10 +946,10 @@ function renderFilters() {
             { key: 'pr', label: 'Prueba', val: r => r.Prueba, filterable: true },
             { key: 'pis', label: 'Piscina', val: r => normPiscina(r.Piscina), filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todas' }, { value: '25m', label: '25m' }, { value: '50m', label: '50m' }] },
             { key: 'marca', label: 'Mejor marca', val: r => r.Marca, sortVal: r => toNum(r.Cent), html: r => `<strong>${esc(r.Marca)}</strong>` },
-            { key: 'ce', label: 'CV Edad', val: r => r._rk.cvEdad, sortVal: r => toNum(r._rk.cvEdad) || 99999 },
-            { key: 'ci', label: 'CV 2012+13', val: r => r._rk.cvInf, sortVal: r => toNum(r._rk.cvInf) || 99999 },
-            { key: 'ee', label: 'ESP Edad', val: r => r._rk.espEdad, sortVal: r => toNum(r._rk.espEdad) || 99999 },
-            { key: 'ei', label: 'ESP 2012+13', val: r => r._rk.espInf, sortVal: r => toNum(r._rk.espInf) || 99999 },
+            { key: 'ce', label: 'Posición\nCV Edad', val: r => r._rk.cvEdad, sortVal: r => toNum(r._rk.cvEdad) || 99999 },
+            { key: 'ci', label: 'Posición\nCV 2012+13', val: r => r._rk.cvInf, sortVal: r => toNum(r._rk.cvInf) || 99999 },
+            { key: 'ee', label: 'Posición\nESP Edad', val: r => r._rk.espEdad, sortVal: r => toNum(r._rk.espEdad) || 99999 },
+            { key: 'ei', label: 'Posición\nESP 2012+13', val: r => r._rk.espInf, sortVal: r => toNum(r._rk.espInf) || 99999 },
             { key: 'aqua', label: 'AQUA', val: r => r._aqua || '-', sortVal: r => r._aqua, filterable: true },
             { key: 'crono', label: 'Crono', val: r => r.Crono, filterable: true },
             { key: 'fec', label: 'Fecha', val: r => r._fec, filterable: true },
