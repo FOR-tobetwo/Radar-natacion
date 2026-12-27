@@ -10,7 +10,9 @@ const state = {
   preloading: false,
   colFilters: {},
   tableSort: { key: '', dir: 'asc' },
-  selectedClub: ''
+  selectedClub: '',
+  rankIndexCache: null,
+  rankIndexRef: null
 };
 
 const esc = s => String(s ?? '')
@@ -135,11 +137,23 @@ function fmtFechaHoraEs(isoStr) {
   });
 }
 
-function setStatus(msg, isError = false) {
+function setStatus(msg, isError = false, isBusy = false) {
   const el = document.getElementById('status');
   if (!el) return;
   el.textContent = msg;
-  el.style.color = isError ? '#991b1b' : '#64748b';
+  el.style.color = isError ? '#991b1b' : (isBusy ? '#1e3a8a' : '#334155');
+  el.style.fontWeight = isBusy ? '700' : '400';
+}
+
+async function yieldToPaint(msg = 'ESPERA, accediendo a la información…', showResultsPlaceholder = false) {
+  setStatus(msg, false, true);
+  if (showResultsPlaceholder) {
+    const rc = document.getElementById('resultsCard');
+    if (rc && !rc.querySelector('.table-wrap')) {
+      rc.innerHTML = `<div class="empty">${esc(msg)}</div>`;
+    }
+  }
+  await new Promise(resolve => setTimeout(resolve, 0));
 }
 
 function getUmbralPct() {
@@ -182,7 +196,7 @@ function writeStorage(tab, data) {
 
 async function fetchStaticTab(tab) {
   if (tab === 'esp') {
-    setStatus('Accediendo a información...');
+    await yieldToPaint('ESPERA, accediendo a la información…');
     const manifestRes = await fetch('./data/esp_manifest.json', { cache: 'no-store' });
     if (!manifestRes.ok) return null;
     const manifest = await manifestRes.json();
@@ -192,7 +206,7 @@ async function fetchStaticTab(tab) {
     const allRows = [];
     for (let i = 0; i < parts.length; i++) {
       const partFile = parts[i];
-      setStatus(`Accediendo a información... (${i + 1}/${parts.length})`);
+      await yieldToPaint(`ESPERA, accediendo a la información… (${i + 1}/${parts.length})`);
       const partRes = await fetch(`./data/${encodeURIComponent(partFile)}`, { cache: 'no-store' });
       if (!partRes.ok) return null;
       const partJson = await partRes.json();
@@ -238,13 +252,14 @@ async function loadTab(tab, force = false) {
   if (json.ok === false) throw new Error(json.error || `Error en pestaña ${tab}`);
   const data = tab === 'meta' ? (json.config ? json : { ok: true, config: json }) : (json.rows || []);
   state.mem[tab] = data;
+  state.rankIndexCache = null;
   if (tab !== 'esp') writeStorage(tab, data);
   return data;
 }
 
 async function ensureTabs(tabs, force = false) {
+  await yieldToPaint('ESPERA, accediendo a la información…');
   for (const t of tabs) {
-    setStatus('Accediendo a información...');
     await loadTab(t, force);
   }
   setStatus('Datos cargados.');
@@ -260,6 +275,10 @@ function poolIndividual() {
   const esp = (state.mem.esp || []).map(r => ({ ...r, _amb: 'ESP' }));
   const cv = (state.mem.cv || []).map(r => ({ ...r, _amb: 'CV' }));
   return [...esp, ...cv];
+}
+
+function athleteKey(r) {
+  return String(r.RFEN_ID || '').trim() || `${normTxt(r.Nadador)}|${r.Anio}`;
 }
 
 function buildClubApiMap() {
@@ -309,10 +328,6 @@ function getAllDbClubs() {
   return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
 }
 
-function athleteKey(r) {
-  return String(r.RFEN_ID || '').trim() || `${normTxt(r.Nadador)}|${r.Anio}`;
-}
-
 function bestMarkPerAthlete(rows, extraScope = '', byAqua = false) {
   const best = new Map();
   for (const r of rows) {
@@ -333,6 +348,72 @@ function bestMarkPerAthlete(rows, extraScope = '', byAqua = false) {
     }
   }
   return [...best.values()];
+}
+
+function buildRankIndex(pool) {
+  const groups = new Map();
+  for (const r of pool) {
+    const c = toNum(r.Cent);
+    if (c <= 0) continue;
+    const key = `${normPrueba(r.Prueba)}|${normPiscina(r.Piscina)}|${String(r.Genero || '').trim()}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(r);
+  }
+
+  const buildBestPosMap = rows => {
+    const best = new Map();
+    for (const r of rows) {
+      const c = toNum(r.Cent);
+      if (c <= 0) continue;
+      const ak = athleteKey(r);
+      const prev = best.get(ak);
+      if (!prev || c < toNum(prev.Cent)) best.set(ak, r);
+    }
+    const sorted = [...best.values()].sort((a, b) => toNum(a.Cent) - toNum(b.Cent));
+    const posMap = new Map();
+    sorted.forEach((item, idx) => {
+      posMap.set(athleteKey(item), String(idx + 1));
+    });
+    return posMap;
+  };
+
+  const rankMaps = new Map();
+  for (const [key, rows] of groups.entries()) {
+    const esp = rows.filter(x => x._amb === 'ESP');
+    const cv = rows.filter(x => x._amb === 'CV');
+    rankMaps.set(key, {
+      espInf: buildBestPosMap(esp.filter(x => [2012, 2013].includes(Number(x.Anio)))),
+      espEdad: new Map([2012, 2013].map(yr => [yr, buildBestPosMap(esp.filter(x => Number(x.Anio) === yr))])),
+      cvInf: buildBestPosMap(cv.filter(x => [2012, 2013].includes(Number(x.Anio)))),
+      cvEdad: new Map([2012, 2013].map(yr => [yr, buildBestPosMap(cv.filter(x => Number(x.Anio) === yr))]))
+    });
+  }
+  return rankMaps;
+}
+
+function getCachedRankIndex() {
+  const ref = `${(state.mem.esp || []).length}|${(state.mem.cv || []).length}`;
+  if (state.rankIndexCache && state.rankIndexRef === ref) {
+    return state.rankIndexCache;
+  }
+  const idx = buildRankIndex(poolIndividual());
+  state.rankIndexCache = idx;
+  state.rankIndexRef = ref;
+  return idx;
+}
+
+function calcFourRanksFast(mark, rankIndex) {
+  const key = `${normPrueba(mark.Prueba)}|${normPiscina(mark.Piscina)}|${String(mark.Genero || '').trim()}`;
+  const entry = rankIndex.get(key);
+  if (!entry) return { espInf: '-', espEdad: '-', cvInf: '-', cvEdad: '-' };
+  const ak = athleteKey(mark);
+  const yr = Number(mark.Anio);
+  return {
+    espInf: entry.espInf.get(ak) || '-',
+    espEdad: entry.espEdad.get(yr)?.get(ak) || '-',
+    cvInf: entry.cvInf.get(ak) || '-',
+    cvEdad: entry.cvEdad.get(yr)?.get(ak) || '-'
+  };
 }
 
 function populateDatalists() {
@@ -378,7 +459,7 @@ async function preloadForFilters() {
   if (state.preloading) return;
   state.preloading = true;
   try {
-    setStatus('Accediendo a información...');
+    await yieldToPaint('ESPERA, accediendo a la información…');
     await loadTab('cv');
     populateDatalists();
     await loadTab('esp');
@@ -490,31 +571,6 @@ function renderExcelTable({ columns, rows, topHtml = '' }) {
   }
 
   draw();
-}
-
-function calcFourRanks(mark, pool) {
-  const base = pool.filter(x =>
-    normPrueba(x.Prueba) === normPrueba(mark.Prueba) &&
-    normPiscina(x.Piscina) === normPiscina(mark.Piscina) &&
-    String(x.Genero || '').trim() === String(mark.Genero || '').trim()
-  );
-
-  const bestPos = rows => {
-    const best = bestMarkPerAthlete(rows, `${normPrueba(mark.Prueba)}|${normPiscina(mark.Piscina)}|${String(mark.Genero || '').trim()}`);
-    const sorted = best.sort((a, b) => toNum(a.Cent) - toNum(b.Cent));
-    const idx = sorted.findIndex(x => athleteKey(x) === athleteKey(mark));
-    return idx >= 0 ? `${idx + 1}` : '-';
-  };
-
-  const esp = base.filter(x => x._amb === 'ESP');
-  const cv = base.filter(x => x._amb === 'CV');
-
-  return {
-    espInf: bestPos(esp.filter(x => [2012, 2013].includes(Number(x.Anio)))),
-    espEdad: bestPos(esp.filter(x => Number(x.Anio) === Number(mark.Anio))),
-    cvInf: bestPos(cv.filter(x => [2012, 2013].includes(Number(x.Anio)))),
-    cvEdad: bestPos(cv.filter(x => Number(x.Anio) === Number(mark.Anio)))
-  };
 }
 
 function evalMinima(mark, ambito, umbralPct) {
@@ -726,7 +782,10 @@ function renderFilters() {
     }
     document.getElementById('btnGo').onclick = async () => {
       try {
+        await yieldToPaint('ESPERA, accediendo a la información…', true);
         await ensureTabs(['esp', 'cv', 'clubes']);
+        await yieldToPaint('ESPERA, accediendo a la información…', false);
+
         const clubApiMap = buildClubApiMap();
         const amb = document.getElementById('selAmb').value;
         const clubKey = normTxt(document.getElementById('selClubDb')?.value || '');
@@ -736,15 +795,17 @@ function renderFilters() {
           matchesSelectedClub(r, clubKey, clubApiMap) &&
           (!q || normTxt(r.Nadador).includes(q))
         );
+        const rankIndex = getCachedRankIndex();
         const bestRows = bestMarkPerAthlete(filtered).slice(0, 250).map(r => ({
           ...r,
-          _rk: calcFourRanks(r, poolIndividual()),
+          _rk: calcFourRanksFast(r, rankIndex),
           _lugar: getLugar(r),
           _aqua: getAqua(r),
           _fec: fmtFechaDato(r.Fecha)
         }));
         if (!bestRows.length) {
           document.getElementById('resultsCard').innerHTML = '<div class="empty">Sin coincidencias.</div>';
+          setStatus('Datos cargados.');
           return;
         }
         renderExcelTable({
@@ -766,6 +827,7 @@ function renderFilters() {
             { key: 'lugar', label: 'Lugar', val: r => r._lugar, filterable: true }
           ]
         });
+        setStatus('Datos cargados.');
       } catch (e) { setStatus(e.message, true); }
     };
   } else if (state.view === 'topx') {
@@ -785,6 +847,7 @@ function renderFilters() {
     populateDatalists();
     document.getElementById('btnGo').onclick = async () => {
       try {
+        await yieldToPaint('ESPERA, accediendo a la información…', true);
         await ensureTabs(['esp', 'cv']);
         const amb = document.getElementById('selAmb').value;
         const pr = normPrueba(document.getElementById('txPr').value || 'Braza 050');
@@ -878,6 +941,7 @@ function renderFilters() {
 
     document.getElementById('btnGo').onclick = async () => {
       try {
+        await yieldToPaint('ESPERA, accediendo a la información…', true);
         await ensureTabs(['esp', 'cv']);
         const amb = document.getElementById('selAmb').value;
         const sex = document.getElementById('t3Sex').value;
@@ -983,7 +1047,10 @@ function renderFilters() {
     }
     document.getElementById('btnGo').onclick = async () => {
       try {
+        await yieldToPaint('ESPERA, accediendo a la información…', true);
         await ensureTabs(['esp', 'cv', 'clubes', 'minimas', 'records']);
+        await yieldToPaint('ESPERA, accediendo a la información…', false);
+
         const clubApiMap = buildClubApiMap();
         const amb = document.getElementById('selAmb').value;
         const clubKey = normTxt(document.getElementById('selClubDb')?.value || '');
@@ -1051,6 +1118,7 @@ function renderFilters() {
             }
           ]
         });
+        setStatus('Datos cargados.');
       } catch (e) { setStatus(e.message, true); }
     };
   } else if (state.view === 'aut') {
@@ -1065,6 +1133,7 @@ function renderFilters() {
     populateDatalists();
     document.getElementById('btnGo').onclick = async () => {
       try {
+        await yieldToPaint('ESPERA, accediendo a la información…', true);
         await ensureTabs(['cv', 'minimas']);
         const q = normTxt(document.getElementById('aNad').value);
         const umbral = getUmbralPct();
@@ -1112,6 +1181,7 @@ function renderFilters() {
     }
     document.getElementById('btnGo').onclick = async () => {
       try {
+        await yieldToPaint('ESPERA, accediendo a la información…', true);
         await ensureTabs(['cv', 'esp', 'clubes', 'relevos_club', 'relevos_fncv', 'relevos_rfen']);
         populateDatalists();
         const selKey = normTxt(document.getElementById('selClubDb')?.value || '');
@@ -1178,6 +1248,7 @@ function renderFilters() {
     populateDatalists();
     document.getElementById('btnGo').onclick = async () => {
       try {
+        await yieldToPaint('ESPERA, accediendo a la información…', true);
         await ensureTabs(['esp', 'cv']);
         const amb = document.getElementById('selAmb').value;
         const q = normTxt(document.getElementById('hNad').value);
@@ -1234,6 +1305,7 @@ const btnClearCache = document.getElementById('btnClearCache');
 if (btnClearCache) {
   btnClearCache.onclick = () => {
     state.mem = {};
+    state.rankIndexCache = null;
     try {
       Object.keys(localStorage)
         .filter(k => k.startsWith(CACHE_PREFIX))
