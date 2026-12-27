@@ -390,17 +390,17 @@
       gap: 6px;
       margin-top: 8px;
       padding-top: 8px;
-      border-top: 1px dashed var(--line);
+      border-top: 1px solid #e2e8f0;
       font-size: 12px;
       color: var(--muted);
     }
     .view-mode-bar button {
-      padding: 5px 10px;
+      padding: 5px 12px;
       font-size: 12px;
-      font-weight: 600;
-      border-radius: 6px;
+      font-weight: 700;
+      border-radius: 999px;
       border: 1px solid var(--line);
-      background: #f8fafc;
+      background: #fff;
       color: var(--ink);
       cursor: pointer;
     }
@@ -413,40 +413,124 @@
     .mobile-cards {
       display: none;
       grid-template-columns: 1fr;
-      gap: 10px;
+      gap: 12px;
     }
     .m-card {
-      border: 1px solid var(--line);
-      border-radius: 9px;
-      padding: 11px 12px;
-      background: #f8fafc;
+      position: relative;
+      border: 1px solid #dbe4f0;
+      border-left: 4px solid var(--navy);
+      border-radius: 14px;
+      padding: 13px 14px;
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
     }
     .m-card-top {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
-      gap: 8px;
-      margin-bottom: 6px;
+      gap: 10px;
+      margin-bottom: 10px;
     }
-    .m-card-title { font-weight: 700; font-size: 14px; color: var(--ink); }
-    .m-card-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
-    .m-card-mark { font-weight: 800; font-size: 15px; color: var(--navy); white-space: nowrap; }
+    .m-card-title {
+      font-weight: 800;
+      font-size: 15px;
+      color: var(--ink);
+      line-height: 1.25;
+    }
+    .m-card-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+    .m-card-mark {
+      font-weight: 800;
+      font-size: 15px;
+      color: #fff;
+      background: linear-gradient(135deg, var(--navy), var(--navy-2));
+      padding: 5px 10px;
+      border-radius: 10px;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(22, 58, 107, 0.22);
+    }
+    .m-card-mark strong { color: #fff; }
+    .m-card-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .m-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #eff6ff;
+      color: var(--navy);
+      border: 1px solid #bfdbfe;
+    }
+    .m-card-ranks {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .m-rank-box {
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      border-radius: 9px;
+      padding: 6px 4px;
+      text-align: center;
+    }
+    .m-rank-lbl {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+    }
+    .m-rank-val {
+      display: block;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--ink);
+      margin-top: 1px;
+    }
     .m-card-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 5px 10px;
+      gap: 6px 10px;
       font-size: 12px;
-      padding-top: 6px;
+      padding-top: 8px;
       border-top: 1px solid #e2e8f0;
     }
-    .m-kv span { color: var(--muted); }
+    .m-kv {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .m-kv span {
+      color: var(--muted);
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+    }
+    .m-kv strong {
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 700;
+    }
     .m-card-extra {
-      margin-top: 7px;
-      padding-top: 6px;
+      margin-top: 9px;
+      padding-top: 8px;
       border-top: 1px dashed #cbd5e1;
       font-size: 12px;
       display: grid;
-      gap: 4px;
+      gap: 5px;
     }
 
     html.force-desktop { width: 1380px; min-width: 1380px; }
@@ -455,7 +539,9 @@
 
     @media (max-width: 780px) {
       html:not(.force-desktop) .view-mode-bar { display: flex; }
-      html:not(.force-desktop) header.topbar { padding: 12px 12px; width: 100%; }
+      html:not(.force-desktop) { max-width: 100vw; overflow-x: clip; }
+      html:not(.force-desktop) body { max-width: 100vw; overflow-x: clip; }
+      html:not(.force-desktop) header.topbar { padding: 12px 12px; width: 100%; max-width: 100%; }
       html:not(.force-desktop) header.topbar h1 { font-size: 18px; }
       html:not(.force-desktop) .topbar-inner {
         display: flex;

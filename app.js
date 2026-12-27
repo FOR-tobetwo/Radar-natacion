@@ -602,7 +602,32 @@ function renderExcelTable({ columns, rows, topHtml = '' }) {
           const titleCol = pick('pr') || pick('nad') || columns[0];
           const subCol = (titleCol && titleCol.key === 'pr') ? pick('nad') : pick('club');
           const markCol = pick('marca');
-          const kvKeys = ['pis', 'anio', 'aqua', 'crono', 'fec', 'lugar', 'ce', 'ci', 'ee', 'ei', 'pos', 'club'];
+          const pillKeys = ['pis', 'anio', 'aqua', 'pos'];
+          const pillsHtml = pillKeys
+            .map(k => pick(k))
+            .filter(Boolean)
+            .filter(c => {
+              const rawTxt = String(c.val(r) ?? '').trim();
+              return rawTxt !== '' && rawTxt !== '-';
+            })
+            .map(c => `<span class="m-pill">${esc(c.label.replace(/\n/g, ' '))}: ${renderCell(c, r)}</span>`)
+            .join('');
+
+          const rankCols = [
+            { col: pick('ce'), short: 'CV Edad' },
+            { col: pick('ci'), short: 'CV 12+13' },
+            { col: pick('ee'), short: 'ESP Edad' },
+            { col: pick('ei'), short: 'ESP 12+13' }
+          ].filter(x => x.col);
+          const ranksHtml = rankCols.length
+            ? `<div class="m-card-ranks">${rankCols.map(x => `
+                <div class="m-rank-box">
+                  <span class="m-rank-lbl">${esc(x.short)}</span>
+                  <span class="m-rank-val">${renderCell(x.col, r)}</span>
+                </div>`).join('')}</div>`
+            : '';
+
+          const kvKeys = ['crono', 'fec', 'lugar', 'club'];
           const kvHtml = kvKeys
             .map(k => pick(k))
             .filter(Boolean)
@@ -610,8 +635,7 @@ function renderExcelTable({ columns, rows, topHtml = '' }) {
               const rawTxt = String(c.val(r) ?? '').trim();
               return rawTxt !== '' && rawTxt !== '-';
             })
-            .slice(0, 6)
-            .map(c => `<div class="m-kv"><span>${esc(c.label.replace(/\n/g, ' '))}:</span> <strong>${renderCell(c, r)}</strong></div>`)
+            .map(c => `<div class="m-kv"><span>${esc(c.label.replace(/\n/g, ' '))}</span><strong>${renderCell(c, r)}</strong></div>`)
             .join('');
           const extraCols = ['aut', 'est', 'rec'].map(k => pick(k)).filter(Boolean);
           const extraHtml = extraCols.length
@@ -626,6 +650,8 @@ function renderExcelTable({ columns, rows, topHtml = '' }) {
                 </div>
                 ${markCol ? `<div class="m-card-mark">${renderCell(markCol, r)}</div>` : ''}
               </div>
+              ${pillsHtml ? `<div class="m-card-pills">${pillsHtml}</div>` : ''}
+              ${ranksHtml}
               ${kvHtml ? `<div class="m-card-grid">${kvHtml}</div>` : ''}
               ${extraHtml}
             </article>`;
