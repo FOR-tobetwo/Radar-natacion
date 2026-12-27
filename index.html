@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=1380" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Natación Infantil (2012–2013)</title>
   <style>
     :root {
@@ -88,21 +88,7 @@
       margin-left: 24px;
     }
 
-    @media (max-width: 980px) {
-      .topbar-inner {
-        display: grid;
-        grid-template-columns: minmax(220px, 1fr) auto minmax(220px, 1fr);
-        align-items: center;
-      }
-      .logos-group-center {
-        order: initial;
-        width: auto;
-        justify-content: center;
-      }
-      .logo-pill.sponsor {
-        margin-left: 24px;
-      }
-    }
+
 
     .logo-pill {
       display: inline-flex;
@@ -396,6 +382,123 @@
     details { margin-top: 14px; }
     summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
 
+
+    .view-mode-bar {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--line);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .view-mode-bar button {
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: #f8fafc;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .view-mode-bar button.active {
+      background: var(--navy);
+      color: #fff;
+      border-color: var(--navy);
+    }
+
+    .mobile-cards {
+      display: none;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    .m-card {
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 11px 12px;
+      background: #f8fafc;
+    }
+    .m-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .m-card-title { font-weight: 700; font-size: 14px; color: var(--ink); }
+    .m-card-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .m-card-mark { font-weight: 800; font-size: 15px; color: var(--navy); white-space: nowrap; }
+    .m-card-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px 10px;
+      font-size: 12px;
+      padding-top: 6px;
+      border-top: 1px solid #e2e8f0;
+    }
+    .m-kv span { color: var(--muted); }
+    .m-card-extra {
+      margin-top: 7px;
+      padding-top: 6px;
+      border-top: 1px dashed #cbd5e1;
+      font-size: 12px;
+      display: grid;
+      gap: 4px;
+    }
+
+    html.force-desktop { min-width: 1380px; }
+    html.force-desktop body { min-width: 1380px; }
+    html.force-desktop .view-mode-bar { display: flex !important; }
+
+    @media (max-width: 780px) {
+      html:not(.force-desktop) .view-mode-bar { display: flex; }
+      html:not(.force-desktop) header.topbar { padding: 12px 14px; }
+      html:not(.force-desktop) header.topbar h1 { font-size: 18px; }
+      html:not(.force-desktop) .topbar-inner {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      html:not(.force-desktop) .logos-group-center {
+        order: 3;
+        width: 100%;
+        justify-content: center;
+        gap: 8px;
+      }
+      html:not(.force-desktop) .logo-pill { padding: 6px 10px; }
+      html:not(.force-desktop) .logo-pill img { height: 32px; max-width: 125px; }
+      html:not(.force-desktop) .logo-pill.sponsor { margin-left: 0; padding: 6px 12px; }
+      html:not(.force-desktop) .logo-pill.sponsor img { height: 34px; max-width: 140px; }
+      html:not(.force-desktop) .sub-banner { min-height: 70px; padding: 6px 10px; }
+      html:not(.force-desktop) .sub-banner img { max-height: 78px; }
+
+      html:not(.force-desktop) .tabs {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 4px;
+      }
+      html:not(.force-desktop) .tabs button { flex: 0 0 auto; white-space: nowrap; }
+
+      html:not(.force-desktop) .controls { flex-direction: column; align-items: stretch; }
+      html:not(.force-desktop) .controls label { width: 100%; justify-content: space-between; }
+      html:not(.force-desktop) .controls input,
+      html:not(.force-desktop) .controls select,
+      html:not(.force-desktop) .controls button { width: 100%; min-width: 0 !important; }
+
+      html:not(.force-desktop) .top3-list { grid-template-columns: 1fr; }
+      html:not(.force-desktop) .table-wrap { -webkit-overflow-scrolling: touch; }
+      html:not(.force-desktop) th,
+      html:not(.force-desktop) td { padding: 6px 8px; font-size: 12px; }
+
+      html:not(.force-desktop):not(.force-table) .table-wrap { display: none; }
+      html:not(.force-desktop):not(.force-table) .mobile-cards { display: grid; }
+    }
+
     footer.site-footer {
       max-width: 1380px;
       margin: 0 auto 24px;
@@ -446,6 +549,12 @@
         <button data-view="relevos" type="button">6. Relevos Club</button>
         <button data-view="historicos" type="button">7. Históricos nadador</button>
       </div>
+      <div id="viewModeBar" class="view-mode-bar" aria-label="Modo de visualización en móvil">
+        <span>Vista móvil:</span>
+        <button type="button" data-mode="cards" class="active">Tarjetas</button>
+        <button type="button" data-mode="table">Tabla</button>
+        <button type="button" data-mode="desktop">Escritorio</button>
+      </div>
       <div id="status" class="empty" style="padding:2px 0 0;">Listo.</div>
     </section>
 
@@ -460,6 +569,6 @@
     Está web de consultas ha sido creada, SIN ÁNIMO DE LUCRO, por un padre cansado de buscar datos de nadadores del club en pdfs de federaciones, listados y aplicaciones de natación, espero que os sea útil.
   </footer>
 
-  <script src="./app.js?v=20261227j" defer></script>
+  <script src="./app.js?v=20261227l" defer></script>
 </body>
 </html>
