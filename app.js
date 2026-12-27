@@ -778,6 +778,30 @@ function getRecordsVigentesMark(mark) {
     }
   }
 
+  // Añadir también récords de 12/13 que ostente este nadador en esta prueba si no quedaron en items
+  const heldForMark = recs.filter(r =>
+    normPrueba(r.Prueba) === normPrueba(mark.Prueba) &&
+    normPiscina(r.Piscina) === normPiscina(mark.Piscina) &&
+    String(r.Genero || '').trim() === String(mark.Genero || '').trim() &&
+    ['12', '13'].includes(String(r.Anio_O_Cat || '').trim()) &&
+    matchesHolderName(r.Nadador_O_Club, nadNorm)
+  );
+  for (const hr of heldForMark) {
+    const already = items.some(it =>
+      it.rec === hr || (
+        matchAmbitoRecord(hr.Ambito, it.ambito) &&
+        String(it.cat) === String(hr.Anio_O_Cat) &&
+        String(it.rec.Marca_Record) === String(hr.Marca_Record)
+      )
+    );
+    if (!already) {
+      const amb = matchAmbitoRecord(hr.Ambito, 'AUT') ? 'AUT' : 'EST';
+      const recCent = toNum(hr.Cent_Record);
+      const diffCent = recCent > 0 ? c - recCent : 0;
+      items.push({ ambito: amb, cat: hr.Anio_O_Cat, diffCent, ostenta: true, superado: true, rec: hr });
+    }
+  }
+
   if (!items.length) {
     const fallback = pickBestRecord(recs, 'AUT', mark, '') || pickBestRecord(recs, 'EST', mark, '');
     if (fallback) {
@@ -1155,12 +1179,13 @@ function renderFilters() {
         })).filter(m => !soloAut || m._aut.kind === 'ok');
 
         const heldRecs = getRecordsOstentadosPorNadador(q, marks);
+        const recsLoaded = (state.mem.records || []).length;
         const holderBanner = q
           ? `<div class="holder-box">
               <strong>Récords vigentes que ostenta ${esc(qRaw)}:</strong>
               ${heldRecs.length
                 ? heldRecs.map(r => `<span class="badge rec">${esc(fmtAmbitoLabel(r.Ambito))} ${esc(r.Anio_O_Cat)} · ${esc(r.Prueba)} (${esc(r.Piscina)}) · ${esc(r.Marca_Record)}</span>`).join(' ')
-                : 'Ninguno registrado en la tabla de récords vigentes.'}
+                : `Ninguno registrado en la tabla de récords vigentes (filas cargadas: ${recsLoaded}).`}
             </div>`
           : '';
 
