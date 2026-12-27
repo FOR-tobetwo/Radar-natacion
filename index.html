@@ -32,7 +32,7 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 14px;
     }
 
     header.topbar h1 {
@@ -45,6 +45,66 @@
       font-size: 13px;
       opacity: 0.92;
       margin-top: 3px;
+    }
+
+    .header-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logos-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .logo-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #fff;
+      text-decoration: none;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      line-height: 1.1;
+      transition: background 0.15s ease;
+    }
+
+    .logo-pill:hover {
+      background: rgba(255, 255, 255, 0.22);
+    }
+
+    .logo-pill img {
+      height: 28px;
+      width: auto;
+      max-width: 130px;
+      object-fit: contain;
+      display: block;
+    }
+
+    .sub-banner {
+      background: #ffffff;
+      border-bottom: 1px solid var(--line);
+      padding: 8px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sub-banner img {
+      max-height: 64px;
+      width: auto;
+      max-width: 100%;
+      object-fit: contain;
+      display: block;
     }
 
     .wrap {
@@ -302,18 +362,35 @@
       <h1>Natación Infantil (2012–2013)</h1>
       <div id="metaBar" class="sub">Datos publicados · Listo para consultar.</div>
     </div>
-    <div class="controls">
+
+    <div class="header-right">
+      <div class="logos-bar" aria-label="Logos colaboradores y federaciones">
+        <a class="logo-pill" href="https://dentalgermanies.com/" target="_blank" rel="noopener noreferrer" title="Dental Germanies">
+          <span>Colaborador<br />especial</span>
+          <img src="./assets/DentalGermanies_logo.png" alt="Dental Germanies" onerror="this.style.display='none'" />
+        </a>
+        <a class="logo-pill" href="https://rfen.es/especialidades/natacion/ranking-natacion/" target="_blank" rel="noopener noreferrer" title="RFEN Aquatics">
+          <img src="./assets/RFEN-Blanco-PNG.png" alt="RFEN" onerror="this.style.display='none'" />
+        </a>
+        <a class="logo-pill" href="https://www.fncv.es/natacion-records-rankings" target="_blank" rel="noopener noreferrer" title="FNCV">
+          <img src="./assets/FNCV_logo.png" alt="FNCV" onerror="this.style.display='none'" />
+        </a>
+      </div>
       <button id="btnClearCache" class="ghost" type="button">Limpiar caché</button>
     </div>
   </header>
 
+  <div class="sub-banner">
+    <img src="./assets/RFEN_natacion.png" alt="RFEN Natación" onerror="this.parentElement.style.display='none'" />
+  </div>
+
   <main class="wrap">
     <section class="card">
       <div id="tabs" class="tabs" role="tablist">
-        <button data-view="nadador" class="active" type="button">1. Nadador y Rankings</button>
+        <button data-view="nadador" class="active" type="button">1. Nadador y posición</button>
         <button data-view="aut" type="button">2. Acceso autonómico</button>
         <button data-view="radar" type="button">3. Nacional, mínimas y récords</button>
-        <button data-view="topx" type="button">4. Tops por prueba</button>
+        <button data-view="topx" type="button">4. Tus Rankings</button>
         <button data-view="top3" type="button">5. Tops CESA</button>
         <button data-view="relevos" type="button">6. Relevos Club</button>
         <button data-view="historicos" type="button">7. Históricos nadador</button>
