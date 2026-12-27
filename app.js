@@ -83,8 +83,8 @@ const fmtDiffCent = diff => {
 
 const tramoPorAnio = anio => {
   const a = Number(anio);
-  if (a === 2013) return '14';
-  if (a === 2012) return '15';
+  if (a === 2013) return '13';
+  if (a === 2012) return '14';
   return 'ABS';
 };
 
@@ -738,8 +738,22 @@ function getRecordsVigentesMark(mark) {
   let startIdx = escalones.indexOf(startTramo);
   if (startIdx < 0) startIdx = escalones.indexOf('ABS');
 
-  for (let i = startIdx; i < escalones.length; i++) {
-    const cat = escalones[i];
+  const catsToCheck = new Set(escalones.slice(startIdx));
+  for (const r of recs) {
+    if (
+      normPrueba(r.Prueba) === normPrueba(mark.Prueba) &&
+      normPiscina(r.Piscina) === normPiscina(mark.Piscina) &&
+      String(r.Genero || '').trim() === String(mark.Genero || '').trim() &&
+      ['12', '13'].includes(String(r.Anio_O_Cat || '').trim()) &&
+      matchesHolderName(r.Nadador_O_Club, nadNorm)
+    ) {
+      catsToCheck.add(String(r.Anio_O_Cat).trim());
+    }
+  }
+
+  const orderedCats = escalones.filter(cat => catsToCheck.has(cat));
+
+  for (const cat of orderedCats) {
     const recAut = pickBestRecord(recs, 'AUT', mark, cat);
     const recEst = pickBestRecord(recs, 'EST', mark, cat);
 
@@ -750,7 +764,7 @@ function getRecordsVigentesMark(mark) {
       const ostenta = matchesHolderName(holder, nadNorm);
       const superado = ostenta || (recCent > 0 && c <= recCent);
       items.push({ ambito: 'AUT', cat: recAut.Anio_O_Cat || cat, diffCent, ostenta, superado, rec: recAut });
-      if (!superado) break;
+      if (!superado && !ostenta) break;
     }
 
     if (recEst) {
@@ -760,7 +774,7 @@ function getRecordsVigentesMark(mark) {
       const ostenta = matchesHolderName(holder, nadNorm);
       const superado = ostenta || (recCent > 0 && c <= recCent);
       items.push({ ambito: 'EST', cat: recEst.Anio_O_Cat || cat, diffCent, ostenta, superado, rec: recEst });
-      if (!superado) break;
+      if (!superado && !ostenta) break;
     }
   }
 
