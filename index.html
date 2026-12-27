@@ -3,149 +3,72 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Natación Infantil — Xàtiva / Trencaones</title>
+  <title>Natación Infantil (2012–2013)</title>
   <style>
     :root {
-      --bg: #f4f7fb;
+      --bg: #f1f5f9;
       --card: #ffffff;
       --ink: #0f172a;
       --muted: #64748b;
-      --line: #dbe3ee;
-      --brand: #1b365d;
-      --brand-2: #2b4c7e;
-      --ok-bg: #dcfce7;
-      --ok-ink: #166534;
-      --near-bg: #fef9c3;
-      --near-ink: #854d0e;
-      --rec-bg: #dbeafe;
-      --rec-ink: #1e40af;
-      --bad-bg: #fee2e2;
-      --bad-ink: #991b1b;
+      --line: #cbd5e1;
+      --navy: #163a6b;
+      --navy-2: #1e4b8a;
     }
+
     * { box-sizing: border-box; }
+
     body {
       margin: 0;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--ink);
     }
-    header {
-      background: linear-gradient(135deg, var(--brand), var(--brand-2));
+
+    header.topbar {
+      background: linear-gradient(90deg, var(--navy), var(--navy-2));
       color: #fff;
-      padding: 16px 20px;
-    }
-    .header-inner {
-      max-width: 1360px;
-      margin: 0 auto;
+      padding: 14px 20px;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 18px;
-      flex-wrap: wrap;
-    }
-    .header-main { min-width: 240px; flex: 1 1 320px; }
-    header h1 { margin: 0 0 4px; font-size: 21px; letter-spacing: -0.01em; color: #fff; }
-    header .sub { font-size: 12px; opacity: 0.94; word-break: break-word; color: #fff; }
-
-    .header-logos {
-      display: flex;
-      align-items: center;
       gap: 12px;
-      flex-wrap: nowrap;
-    }
-    .logo-link {
-      text-decoration: none;
-      color: inherit;
-      display: inline-flex;
-      transition: transform 0.15s ease, opacity 0.15s ease;
-    }
-    .logo-link:hover {
-      transform: translateY(-1px);
-      opacity: 0.96;
-    }
-    .fed-badge {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      height: 44px;
-      padding: 5px 10px;
-      border-radius: 9px;
-      background: rgba(255, 255, 255, 0.14);
-      border: 1px solid rgba(255, 255, 255, 0.25);
-      flex-shrink: 0;
-    }
-    .fed-badge img {
-      display: block;
-      max-height: 32px;
-      width: auto;
-      object-fit: contain;
-    }
-    .sponsor-box {
-      display: inline-flex;
-      align-items: center;
-      gap: 9px;
-      height: 44px;
-      background: rgba(255, 255, 255, 0.14);
-      border: 1px solid rgba(255, 255, 255, 0.25);
-      border-radius: 9px;
-      padding: 5px 11px;
-      flex-shrink: 0;
-    }
-    .sponsor-label {
-      font-size: 9.5px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.07em;
-      color: rgba(255, 255, 255, 0.92);
-      line-height: 1.1;
-      text-align: right;
-      white-space: nowrap;
-    }
-    .sponsor-divider {
-      width: 1px;
-      height: 26px;
-      background: rgba(255, 255, 255, 0.28);
-    }
-    .sponsor-box img {
-      display: block;
-      max-height: 32px;
-      width: auto;
-      object-fit: contain;
-      background: #fff;
-      border-radius: 6px;
-      padding: 2px 6px;
     }
 
-    main { max-width: 1360px; margin: 14px auto 0; padding: 0 14px 32px; }
-
-    .swim-banner {
-      position: relative;
-      width: 100%;
-      height: 82px;
-      border-radius: 10px;
-      overflow: hidden;
-      border: 1px solid var(--line);
-      margin-bottom: 14px;
-      background: #1b365d;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    header.topbar h1 {
+      margin: 0;
+      font-size: 20px;
+      line-height: 1.2;
     }
-    .swim-banner img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      object-position: center;
-      display: block;
+
+    header.topbar .sub {
+      font-size: 13px;
+      opacity: 0.92;
+      margin-top: 3px;
+    }
+
+    .wrap {
+      max-width: 1380px;
+      margin: 16px auto;
+      padding: 0 14px 28px;
+      display: grid;
+      gap: 12px;
     }
 
     .card {
       background: var(--card);
       border: 1px solid var(--line);
       border-radius: 10px;
-      padding: 14px;
-      margin-bottom: 14px;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      padding: 14px 16px;
     }
-    .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
     .tabs button {
       border: 1px solid var(--line);
       background: #fff;
@@ -153,209 +76,258 @@
       padding: 8px 12px;
       border-radius: 8px;
       cursor: pointer;
-      font-weight: 600;
       font-size: 13px;
+      font-weight: 600;
     }
+
     .tabs button.active {
-      background: var(--brand);
+      background: var(--navy);
       color: #fff;
-      border-color: var(--brand);
+      border-color: var(--navy);
     }
+
     .controls {
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
       align-items: center;
+      gap: 10px;
     }
-    .holder-box {
-      margin-bottom: 12px;
-      padding: 10px 12px;
-      border-radius: 8px;
-      border: 1px solid #bfdbfe;
-      background: #eff6ff;
-      color: #1e3a8a;
-      font-size: 13px;
-    }
-    .holder-box ul { margin: 6px 0 0; padding-left: 18px; }
-    .holder-box li { margin: 3px 0; }
-    .swimmer-chips {
-      display: flex;
-      flex-wrap: wrap;
+
+    label {
+      display: inline-flex;
+      align-items: center;
       gap: 6px;
-      margin-top: 8px;
-    }
-    .swimmer-chip {
-      border: 1px solid #cbd5e1;
-      background: #fff;
-      color: var(--brand);
-      border-radius: 999px;
-      padding: 4px 10px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .swimmer-chip.active {
-      background: var(--brand);
-      color: #fff;
-      border-color: var(--brand);
-    }
-    label { font-size: 13px; color: var(--ink); display: inline-flex; align-items: center; gap: 6px; }
-    input, select {
-      border: 1px solid var(--line);
-      border-radius: 7px;
-      padding: 7px 9px;
       font-size: 13px;
+    }
+
+    input, select, button {
+      font-family: inherit;
+      font-size: 13px;
+      padding: 7px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--line);
       background: #fff;
       color: var(--ink);
     }
+
     button.primary {
-      background: var(--brand);
+      background: var(--navy);
       color: #fff;
-      border: none;
-      border-radius: 7px;
-      padding: 8px 14px;
+      border-color: var(--navy);
       font-weight: 600;
       cursor: pointer;
     }
+
     button.ghost {
-      background: #fff;
-      color: var(--brand);
-      border: 1px solid var(--brand);
-      border-radius: 7px;
-      padding: 7px 11px;
-      font-weight: 600;
+      background: #f8fafc;
+      color: #334155;
       cursor: pointer;
+    }
+
+    .sub-panel {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--line);
+    }
+
+    .sub-panel h4 {
+      margin: 0 0 8px;
+      font-size: 13px;
+      color: #334155;
+    }
+
+    .empty {
+      color: var(--muted);
+      padding: 16px 8px;
+      font-size: 14px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      padding: 8px 10px;
+      border-bottom: 1px solid #e2e8f0;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: #f8fafc;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+
+    .th-sort {
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+      font-weight: 700;
+    }
+
+    .th-filter {
+      margin-top: 5px;
+      width: 100%;
+      padding: 4px 6px;
       font-size: 12px;
     }
-    .status { font-size: 12px; color: var(--muted); margin-top: 8px; }
-    .table-wrap { overflow-x: auto; max-height: 600px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { border-bottom: 1px solid var(--line); padding: 7px 8px; text-align: left; vertical-align: top; }
-    th { background: #f1f5f9; position: sticky; top: 0; z-index: 2; }
-    .th-sort { cursor: pointer; user-select: none; font-weight: 700; white-space: nowrap; }
-    .th-filter { margin-top: 5px; width: 100%; min-width: 75px; font-size: 11px; padding: 4px 6px; }
-    .top3-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
-    .top3-card { border: 1px solid var(--line); border-radius: 10px; padding: 14px; background: #fff; }
-    .top3-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
-    .top3-head h4 { margin: 0; font-size: 15px; color: var(--brand); }
-    .top3-pis { font-size: 11px; font-weight: 700; background: #eef2f7; color: var(--brand); padding: 2px 8px; border-radius: 999px; }
-    .top3-row { display: grid; grid-template-columns: 32px 1fr auto; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px dashed #e2e8f0; }
-    .top3-row:last-child { border-bottom: none; padding-bottom: 0; }
-    .top3-medal { font-weight: 800; color: var(--brand); }
-    .top3-club { display: block; font-size: 12px; color: var(--muted); }
-    .top3-mark { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-    .top3-aqua { display: block; font-size: 11px; color: var(--brand-2); font-weight: 600; }
-    .empty { color: var(--muted); padding: 12px 4px; }
 
-    @media (max-width: 760px) {
-      header { padding: 12px 14px; }
-      header h1 { font-size: 18px; }
-      .header-logos { width: 100%; justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
-      .fed-badge, .sponsor-box { height: 38px; padding: 4px 8px; }
-      .fed-badge img, .sponsor-box img { max-height: 26px; }
-
-      .swim-banner { height: 56px; border-radius: 8px; margin-bottom: 10px; }
-      .card { padding: 11px; border-radius: 9px; }
-
-      .tabs {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        gap: 6px;
-        padding-bottom: 4px;
-        scroll-snap-type: x proximity;
-        -webkit-overflow-scrolling: touch;
-      }
-      .tabs button {
-        flex: 0 0 auto;
-        scroll-snap-align: start;
-        font-size: 12px;
-        padding: 7px 10px;
-      }
-
-      .controls input[type="text"],
-      .controls input[type="date"],
-      .controls select {
-        flex: 1 1 140px;
-        min-width: 0;
-      }
-
-      .top3-list { grid-template-columns: 1fr; gap: 10px; }
-      .top3-row { grid-template-columns: 26px 1fr auto; gap: 8px; }
-      .top3-mark { font-size: 12px; }
-
-      .table-wrap { max-height: 70vh; }
-      table { font-size: 12px; }
-      th, td { padding: 6px; }
-      th:first-child, td:first-child {
-        position: sticky;
-        left: 0;
-        background: #fff;
-        z-index: 1;
-        box-shadow: 2px 0 4px rgba(15, 23, 42, 0.06);
-      }
-      thead th:first-child { background: #f1f5f9; z-index: 3; }
+    /* Insignias de estados y récords */
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: #e2e8f0;
+      color: #334155;
+      white-space: nowrap;
     }
 
-    @media (max-width: 480px) {
-      .sponsor-label { display: none; }
-      .sponsor-divider { display: none; }
+    .badge.ok {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .badge.near {
+      background: #fef3c7;
+      color: #92400e;
+    }
+
+    .badge.bad {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+
+    .badge.rec {
+      background: #dbeafe;
+      color: #1e40af;
+    }
+
+    .holder-box {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      font-size: 13px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .top3-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 12px;
+    }
+
+    .top3-card {
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 12px;
+      background: #f8fafc;
+    }
+
+    .top3-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .top3-head h4 {
+      margin: 0;
+      font-size: 14px;
+    }
+
+    .top3-pis {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .top3-row {
+      display: grid;
+      grid-template-columns: 24px 1fr auto;
+      gap: 8px;
+      padding: 6px 0;
+      border-top: 1px solid #e2e8f0;
+      font-size: 12px;
+    }
+
+    .top3-club {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .top3-mark {
+      text-align: right;
+      font-weight: 700;
+    }
+
+    .top3-aqua {
+      display: block;
+      font-weight: 400;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    details {
+      margin-top: 14px;
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      margin-bottom: 8px;
     }
   </style>
 </head>
 <body>
-  <header>
-    <div class="header-inner">
-      <div class="header-main">
-        <h1>Natación Infantil (2012–2013)</h1>
-        <div id="metaBar" class="sub">Datos publicados · Listo para consultar.</div>
-      </div>
-
-      <div class="header-logos" aria-label="Colaborador oficial y federaciones">
-        <a class="logo-link" href="https://dentalgermanies.com/" target="_blank" rel="noopener noreferrer" aria-label="Web de Dental Germanies">
-          <div class="sponsor-box">
-            <span class="sponsor-label">colaborador<br />oficial</span>
-            <span class="sponsor-divider" aria-hidden="true"></span>
-            <img src="./assets/DentalGermanies_logo.png?v=9" alt="Dental Germanies" />
-          </div>
-        </a>
-
-        <a class="logo-link" href="https://rfen.es/especialidades/natacion/ranking-natacion/" target="_blank" rel="noopener noreferrer" aria-label="Ranking RFEN Natación">
-          <span class="fed-badge">
-            <img src="./assets/RFEN-Blanco-PNG.png?v=9" alt="RFEN" />
-          </span>
-        </a>
-
-        <a class="logo-link" href="https://www.fncv.es/natacion-records-rankings?a=0" target="_blank" rel="noopener noreferrer" aria-label="Récords y rankings FNCV">
-          <span class="fed-badge">
-            <img src="./assets/FNCV_logo.png?v=9" alt="FNCV" />
-          </span>
-        </a>
-      </div>
+  <header class="topbar">
+    <div>
+      <h1>Natación Infantil (2012–2013)</h1>
+      <div id="metaBar" class="sub">Datos publicados · Listo para consultar.</div>
+    </div>
+    <div class="controls">
+      <button id="btnClearCache" class="ghost" type="button">Limpiar caché</button>
     </div>
   </header>
 
-  <main>
-    <div class="swim-banner" aria-label="Natación RFEN">
-      <img src="./assets/RFEN_natacion.png?v=9" alt="Natación" />
-    </div>
-
+  <main class="wrap">
     <section class="card">
-      <div class="tabs" id="tabs">
-        <button data-view="nadador" class="active">1. Nadador y Rankings</button>
-        <button data-view="aut">2. Acceso autonómico</button>
-        <button data-view="radar">3. Nacional, mínimas y récords</button>
-        <button data-view="topx">4. Tops por prueba</button>
-        <button data-view="top3">5. Tops CESA</button>
-        <button data-view="relevos">6. Relevos Club</button>
-        <button data-view="historicos">7. Históricos nadador</button>
+      <div id="tabs" class="tabs" role="tablist">
+        <button data-view="nadador" class="active" type="button">1. Nadador y Rankings</button>
+        <button data-view="aut" type="button">2. Acceso autonómico</button>
+        <button data-view="radar" type="button">3. Nacional, mínimas y récords</button>
+        <button data-view="topx" type="button">4. Tops por prueba</button>
+        <button data-view="top3" type="button">5. Tops CESA</button>
+        <button data-view="relevos" type="button">6. Relevos Club</button>
+        <button data-view="historicos" type="button">7. Históricos nadador</button>
       </div>
-      <div id="status" class="status">Accediendo a información...</div>
+      <div id="status" class="empty" style="padding:2px 0 0;">Listo.</div>
     </section>
 
-    <section class="card" id="filtersCard"></section>
-    <section class="card" id="resultsCard"><div class="empty">Selecciona filtros y pulsa buscar.</div></section>
+    <section id="filtersCard" class="card"></section>
+
+    <section id="resultsCard" class="card">
+      <div class="empty">Pulsa el botón de búsqueda para consultar.</div>
+    </section>
   </main>
 
-  <script src="app.js"></script>
+  <script src="./app.js?v=20261227" defer></script>
 </body>
 </html>

@@ -427,13 +427,13 @@ function populateDatalists() {
   }
 
   const selClub = document.getElementById('selClubDb');
-  if (selClub) {
-    const prev = state.selectedClub || selClub.value || '';
+  if (selClub && state.view !== 'relevos') {
+    const prev = state.selectedClub || '';
     selClub.innerHTML = [
-      '<option value="">Todos los clubes (FNCV + RFEN)</option>',
+      '<option value=""></option>',
       ...clubs.map(([key, label]) => `<option value="${esc(key)}">${esc(label)}</option>`)
     ].join('');
-    if (prev) selClub.value = prev;
+    selClub.value = prev;
   }
 
   const pool = poolIndividual();
@@ -467,6 +467,9 @@ async function preloadForFilters() {
     await loadTab('clubes').catch(() => null);
     populateDatalists();
     setStatus('Datos cargados.');
+    if (state.view === 'top3') {
+      document.getElementById('btnGo')?.click();
+    }
   } catch {
     setStatus('Listo.');
   } finally {
@@ -630,6 +633,21 @@ function matchAmbitoRecord(rawAmb, target) {
   return false;
 }
 
+function matchesHolderName(holderRaw, qNorm) {
+  if (!qNorm) return false;
+  const holderNorm = normTxt(holderRaw);
+  if (!holderNorm) return false;
+  if (holderNorm.includes(qNorm) || qNorm.includes(holderNorm)) return true;
+
+  const qTokens = qNorm.split(' ').filter(t => t.length >= 2);
+  if (qTokens.length >= 2) {
+    const first = qTokens[0];
+    const last = qTokens[qTokens.length - 1];
+    if (holderNorm.includes(first) && holderNorm.includes(last)) return true;
+  }
+  return false;
+}
+
 function pickBestRecord(recs, ambito, mark, cat) {
   const candidates = recs.filter(r =>
     matchAmbitoRecord(r.Ambito, ambito) &&
@@ -655,8 +673,7 @@ function getRecordsVigentesMark(mark) {
     const recCent = toNum(recAut.Cent_Record);
     const diffCent = recCent > 0 ? c - recCent : 0;
     const holder = String(recAut.Nadador_O_Club || '').trim();
-    const holderNorm = normTxt(holder);
-    const ostenta = Boolean(nadNorm && holderNorm && (holderNorm.includes(nadNorm) || nadNorm.includes(holderNorm)));
+    const ostenta = matchesHolderName(holder, nadNorm);
     const superado = ostenta || (recCent > 0 && c <= recCent);
     items.push({
       ambito: 'AUT',
@@ -673,8 +690,7 @@ function getRecordsVigentesMark(mark) {
         const estCent = toNum(recEst.Cent_Record);
         const estDiff = estCent > 0 ? c - estCent : 0;
         const estHolder = String(recEst.Nadador_O_Club || '').trim();
-        const estHolderNorm = normTxt(estHolder);
-        const estOstenta = Boolean(nadNorm && estHolderNorm && (estHolderNorm.includes(nadNorm) || nadNorm.includes(estHolderNorm)));
+        const estOstenta = matchesHolderName(estHolder, nadNorm);
         items.push({
           ambito: 'EST',
           cat: recEst.Anio_O_Cat || 'ABS',
@@ -692,10 +708,7 @@ function getRecordsVigentesMark(mark) {
 function getRecordsOstentadosPorNadador(qNorm) {
   if (!qNorm) return [];
   const recs = state.mem.records || [];
-  return recs.filter(r => {
-    const holder = normTxt(r.Nadador_O_Club);
-    return holder && (holder.includes(qNorm) || qNorm.includes(holder));
-  });
+  return recs.filter(r => matchesHolderName(r.Nadador_O_Club, qNorm));
 }
 
 function compararRelevoReal(def, sex, sumaCent) {
@@ -755,7 +768,7 @@ const AMB_SELECT_HTML = `
 const CLUB_SELECT_HTML = `
   <label>Club:
     <select id="selClubDb" style="min-width:210px">
-      <option value="">Todos los clubes (FNCV + RFEN)</option>
+      <option value=""></option>
     </select>
   </label>`;
 
@@ -766,11 +779,11 @@ function renderFilters() {
     f.innerHTML = `
       <div class="controls">
         ${AMB_SELECT_HTML}
-        ${CLUB_SELECT_HTML}
         <label>Nadador:
           <input id="qNad" list="dlNadadores" autocomplete="off" placeholder="Escribe o elige de la lista" style="min-width:260px" />
         </label>
         <datalist id="dlNadadores"></datalist>
+        ${CLUB_SELECT_HTML}
         <button class="primary" id="btnGo">Buscar mejores marcas</button>
       </div>`;
     populateDatalists();
@@ -939,7 +952,7 @@ function renderFilters() {
       }
     };
 
-    document.getElementById('btnGo').onclick = async () => {
+    const runTop3 = async () => {
       try {
         await yieldToPaint('ESPERA, accediendo a la información…', true);
         await ensureTabs(['esp', 'cv']);
@@ -1024,17 +1037,21 @@ function renderFilters() {
         document.getElementById('resultsCard').innerHTML = cards.length
           ? `<div class="top3-list">${cards.join('')}</div>`
           : '<div class="empty">Sin resultados para esos filtros.</div>';
+        setStatus('Datos cargados.');
       } catch (e) { setStatus(e.message, true); }
     };
+
+    document.getElementById('btnGo').onclick = runTop3;
+    runTop3();
   } else if (state.view === 'radar') {
     f.innerHTML = `
       <div class="controls">
         ${AMB_SELECT_HTML}
-        ${CLUB_SELECT_HTML}
         <label>Nadador:
           <input id="rNad" list="dlNadadores" autocomplete="off" placeholder="Escribe o elige de la lista" style="min-width:260px" />
         </label>
         <datalist id="dlNadadores"></datalist>
+        ${CLUB_SELECT_HTML}
         <label><input type="checkbox" id="rSoloAut" /> Solo especialidades con mínima AUT superada</label>
         <button class="primary" id="btnGo">Analizar</button>
       </div>`;
@@ -1162,30 +1179,20 @@ function renderFilters() {
   } else if (state.view === 'relevos') {
     f.innerHTML = `
       <div class="controls">
-        ${CLUB_SELECT_HTML}
         <label>Club:
-          <input id="relClub" list="dlClubes" autocomplete="off" value="" placeholder="Elige o escribe club" style="min-width:190px" />
+          <input id="relClub" list="dlClubes" autocomplete="off" value="" placeholder="Elige o escribe club (XATIVA / TRENCAONES)" style="min-width:240px" />
         </label>
         <datalist id="dlClubes"></datalist>
         <select id="relSex"><option>M</option><option>F</option></select>
         <button class="primary" id="btnGo">Calcular relevos</button>
       </div>`;
     populateDatalists();
-    const selClub = document.getElementById('selClubDb');
-    if (selClub) {
-      selClub.onchange = () => {
-        state.selectedClub = selClub.value;
-        const opt = selClub.selectedOptions[0];
-        if (selClub.value && opt) document.getElementById('relClub').value = opt.textContent;
-      };
-    }
     document.getElementById('btnGo').onclick = async () => {
       try {
         await yieldToPaint('ESPERA, accediendo a la información…', true);
         await ensureTabs(['cv', 'esp', 'clubes', 'relevos_club', 'relevos_fncv', 'relevos_rfen']);
         populateDatalists();
-        const selKey = normTxt(document.getElementById('selClubDb')?.value || '');
-        const q = normTxt(document.getElementById('relClub').value) || selKey;
+        const q = normTxt(document.getElementById('relClub').value);
         const sex = document.getElementById('relSex').value;
         const pool = (state.mem.clubes || []).filter(r =>
           String(r.Genero || '').trim() === sex &&
@@ -1297,7 +1304,9 @@ document.querySelectorAll('#tabs button').forEach(btn => {
     btn.classList.add('active');
     state.view = btn.dataset.view;
     renderFilters();
-    document.getElementById('resultsCard').innerHTML = '<div class="empty">Pulsa el botón de búsqueda para consultar.</div>';
+    if (state.view !== 'top3') {
+      document.getElementById('resultsCard').innerHTML = '<div class="empty">Pulsa el botón de búsqueda para consultar.</div>';
+    }
   };
 });
 
