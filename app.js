@@ -1,1122 +1,767 @@
-const API_URL = 'https://script.google.com/macros/s/AKfycbydcV8vvfBfH0AGbYz6msZ2uYBDqVjWv5974948hxtyoxzSkuU3tdLUzww2dovAMOiT/exec';
+(() => {
+  'use strict';
 
-const CACHE_PREFIX = 'radar_natacion_v1_';
-const CLUBES_SUGERIDOS = ['XATIVA', 'TRENCAONES'];
+  const PCT_UMBRAL_FIJO = 5;
 
-const state = {
-  view: 'nadador',
-  mem: {},
-  preloading: false,
-  colFilters: {},
-  tableSort: { key: '', dir: 'asc' }
-};
-
-const esc = s => String(s ?? '')
-  .replace(/&/g, '&amp;')
-  .replace(/</g, '&lt;')
-  .replace(/>/g, '&gt;')
-  .replace(/"/g, '&quot;');
-
-const normTxt = s => String(s ?? '')
-  .normalize('NFD')
-  .replace(/[\u0300-\u036f]/g, '')
-  .toLowerCase()
-  .replace(/\s+/g, ' ')
-  .trim();
-
-const normPrueba = s => {
-  const t = String(s ?? '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/\b0+(\d+)\b/g, '$1')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return t;
-};
-
-const normPiscina = s => {
-  const t = String(s ?? '').toLowerCase();
-  if (t.includes('50')) return '50m';
-  if (t.includes('25')) return '25m';
-  return String(s ?? '').trim();
-};
-
-const toNum = v => {
-  const n = Number(String(v ?? '').replace(',', '.'));
-  return Number.isFinite(n) ? n : 0;
-};
-
-const fmtCent = c => {
-  const n = toNum(c);
-  if (n <= 0) return '-';
-  const min = Math.floor(n / 6000);
-  const seg = ((n % 6000) / 100).toFixed(2).padStart(5, '0').replace('.', ',');
-  return min > 0 ? `${String(min).padStart(2, '0')}:${seg}` : `${seg}s`;
-};
-
-const fmtDiffCent = diff => {
-  const n = Math.round(toNum(diff));
-  const sign = n < 0 ? '-' : '+';
-  return `${sign}${fmtCent(Math.abs(n))}`;
-};
-
-const tramoPorAnio = anio => {
-  const a = Number(anio);
-  if (a === 2013) return '14';
-  if (a === 2012) return '15';
-  return 'ABS';
-};
-
-function getLugar(r) {
-  return String(
-    r.Lugar ?? r.Sede ?? r.Ciudad ?? r.Localidad ?? r.Campeonato ?? r.Competicion ?? ''
-  ).trim() || '-';
-}
-
-function getAqua(r) {
-  const raw = r.AQUA ?? r.Aqua ?? r.Puntos_AQUA ?? r.Ptos_AQUA ?? r.FINA ?? r.Fina ?? '';
-  const n = toNum(raw);
-  return n > 0 ? Math.round(n) : 0;
-}
-
-function parseFechaMs(val) {
-  const raw = String(val ?? '').trim();
-  if (!raw) return null;
-  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (iso) return Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
-  const es = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-  if (es) return Date.UTC(Number(es[3]), Number(es[2]) - 1, Number(es[1]));
-  const d = new Date(raw);
-  return Number.isNaN(d.getTime()) ? null : Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-}
-
-function isoInputToUtcMs(yyyyMmDd) {
-  if (!yyyyMmDd) return null;
-  const m = String(yyyyMmDd).match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!m) return null;
-  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-}
-
-function fmtFechaDato(val) {
-  const ms = parseFechaMs(val);
-  if (ms === null) return String(val ?? '').trim();
-  const d = new Date(ms);
-  const dd = String(d.getUTCDate()).padStart(2, '0');
-  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const yyyy = d.getUTCFullYear();
-  return `${dd}/${mm}/${yyyy}`;
-}
-
-function fmtFechaHoraEs(isoStr) {
-  const d = new Date(isoStr);
-  if (Number.isNaN(d.getTime())) return String(isoStr || '');
-  return d.toLocaleString('es-ES', {
-    timeZone: 'Europe/Madrid',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
-}
-
-function setStatus(msg, isError = false) {
-  const el = document.getElementById('status');
-  if (!el) return;
-  el.textContent = msg;
-  el.style.color = isError ? '#991b1b' : '#64748b';
-}
-
-function renderMetaBar(meta) {
-  const el = document.getElementById('metaBar');
-  if (!el) return;
-  const cfg = (meta && meta.config) || meta || {};
-  const rawRfen = cfg.ultima_chicos || cfg.ultima_chicas || '';
-  const isoMatch = String(rawRfen).match(/\d{4}-\d{2}-\d{2}T[^\s)]+/);
-  if (isoMatch) {
-    el.textContent = `Última actualización RFEN: ${fmtFechaHoraEs(isoMatch[0])}`;
-    return;
-  }
-  el.textContent = 'Última actualización RFEN: no disponible';
-}
-
-function readStorage(tab) {
-  try {
-    const raw = localStorage.getItem(CACHE_PREFIX + tab);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (Date.now() - parsed.ts > 6 * 60 * 60 * 1000) return null;
-    return parsed.data;
-  } catch {
-    return null;
-  }
-}
-
-function writeStorage(tab, data) {
-  try {
-    localStorage.setItem(CACHE_PREFIX + tab, JSON.stringify({ ts: Date.now(), data }));
-  } catch {}
-}
-
-async function fetchStaticTab(tab) {
-  if (tab === 'esp') {
-    setStatus('Cargando manifiesto ESP...');
-    const manifestRes = await fetch('./data/esp_manifest.json', { cache: 'no-store' });
-    if (!manifestRes.ok) return null;
-    const manifest = await manifestRes.json();
-    const parts = Array.isArray(manifest.parts) ? manifest.parts : [];
-    if (!parts.length) return null;
-
-    const allRows = [];
-    for (let i = 0; i < parts.length; i++) {
-      const partFile = parts[i];
-      setStatus(`Cargando ESP (${i + 1}/${parts.length})...`);
-      const partRes = await fetch(`./data/${encodeURIComponent(partFile)}`, { cache: 'no-store' });
-      if (!partRes.ok) return null;
-      const partJson = await partRes.json();
-      if (Array.isArray(partJson.rows)) allRows.push(...partJson.rows);
+  const DATA_FILES = {
+    meta: './data/meta.json',
+    minimas: './data/minimas.json',
+    records: './data/records.json',
+    aut: './data/aut.json',
+    relevos: './data/relevos.json',
+    historicos: './data/historicos.json',
+    top: {
+      CV: { '50': './data/top_CV_50.json', '25': './data/top_CV_25.json' },
+      ESP: { '50': './data/top_ESP_50.json', '25': './data/top_ESP_25.json' }
     }
-    return { ok: true, rows: allRows };
+  };
+
+  const state = {
+    view: 'nadador',
+    meta: null,
+    minimas: [],
+    records: [],
+    aut: [],
+    relevos: [],
+    historicos: [],
+    topCache: {},
+    tableData: { columns: [], rows: [], sortKey: null, sortDir: 1, filters: {} }
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function setStatus(msg) {
+    const el = $('status');
+    if (el) el.textContent = msg;
   }
 
-  const res = await fetch(`./data/${encodeURIComponent(tab)}.json`, { cache: 'no-store' });
-  if (!res.ok) return null;
-  return await res.json();
-}
+  function escapeHtml(v) {
+    return String(v ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
 
-async function loadTab(tab, force = false) {
-  if (!force && state.mem[tab]) return state.mem[tab];
-  if (!force) {
-    const cached = readStorage(tab);
-    if (cached) {
-      state.mem[tab] = cached;
-      return cached;
+  function normalizeText(v) {
+    return String(v ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+  }
+
+  function collectUniqueClubs(rows) {
+    const map = new Map();
+    for (const r of rows || []) {
+      const raw = String(r?.club ?? '').trim();
+      if (!raw) continue;
+      const key = normalizeText(raw);
+      if (!map.has(key)) map.set(key, raw);
+    }
+    return [...map.entries()]
+      .sort((a, b) => a[1].localeCompare(b[1], 'es', { sensitivity: 'base' }))
+      .map(([key, label]) => ({ key, label }));
+  }
+
+  function populateClubSelect(selectEl, clubs, currentValue = '') {
+    if (!selectEl) return;
+    const prev = currentValue || selectEl.value || '';
+    const options = [
+      '<option value="">Todos los clubes</option>',
+      ...clubs.map((c) => `<option value="${escapeHtml(c.key)}">${escapeHtml(c.label)}</option>`)
+    ];
+    selectEl.innerHTML = options.join('');
+    if (prev && clubs.some((c) => c.key === prev)) {
+      selectEl.value = prev;
     }
   }
 
-  let json = null;
-  if (!force) {
-    try {
-      json = await fetchStaticTab(tab);
-    } catch {
-      json = null;
+  function normalizeAmbitoLabel(v) {
+    const s = String(v ?? '').trim();
+    if (!s) return s;
+    const u = s.toUpperCase();
+    if (u === 'AUT->EST' || u === 'AUT -> EST' || u === 'AUT→EST' || u === 'AUT → ESP' || u === 'AUT->ESP') {
+      return 'AUT->ESP';
     }
+    if (u === 'AUT') return 'Autonómica';
+    if (u === 'EST') return 'Nacional';
+    return s
+      .replace(/\bAUT\s*->\s*EST\b/gi, 'AUT->ESP')
+      .replace(/\bAUT\s*→\s*EST\b/gi, 'AUT->ESP')
+      .replace(/\bAUT\b/g, 'Autonómica')
+      .replace(/\bEST\b/g, 'Nacional');
   }
 
-  if (!json) {
-    if (!API_URL || API_URL.includes('PON_AQUI')) {
-      throw new Error(`No hay datos estáticos para ${tab} y falta API_URL.`);
+  function formatRecordDate(v) {
+    const s = String(v ?? '').trim();
+    if (!s) return '';
+    let m = s.match(/^(\d{2})[\/\-](\d{2})[\/\-](\d{4})$/);
+    if (m) {
+      if (m[1] === '01' && m[2] === '01') return m[3];
+      return `${m[1]}/${m[2]}/${m[3]}`;
     }
-    const url = `${API_URL}${API_URL.includes('?') ? '&' : '?'}tab=${encodeURIComponent(tab)}`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`HTTP ${res.status} al pedir ${tab}`);
-    json = await res.json();
-  }
-
-  if (json.ok === false) throw new Error(json.error || `Error en pestaña ${tab}`);
-  const data = tab === 'meta' ? (json.config ? json : { ok: true, config: json }) : (json.rows || []);
-  state.mem[tab] = data;
-  if (tab !== 'esp') writeStorage(tab, data);
-  return data;
-}
-
-async function ensureTabs(tabs, force = false) {
-  for (const t of tabs) {
-    setStatus(`Cargando ${t}...`);
-    await loadTab(t, force);
-  }
-  setStatus('Datos cargados.');
-  populateDatalists();
-}
-
-function poolByAmb(amb) {
-  if (amb === 'ESP') return (state.mem.esp || []).map(r => ({ ...r, _amb: 'ESP' }));
-  return (state.mem.cv || []).map(r => ({ ...r, _amb: 'CV' }));
-}
-
-function poolIndividual() {
-  const esp = (state.mem.esp || []).map(r => ({ ...r, _amb: 'ESP' }));
-  const cv = (state.mem.cv || []).map(r => ({ ...r, _amb: 'CV' }));
-  return [...esp, ...cv];
-}
-
-function athleteKey(r) {
-  return String(r.RFEN_ID || '').trim() || `${normTxt(r.Nadador)}|${r.Anio}`;
-}
-
-function bestMarkPerAthlete(rows, extraScope = '', byAqua = false) {
-  const best = new Map();
-  for (const r of rows) {
-    const scope = extraScope || `${normPrueba(r.Prueba)}|${normPiscina(r.Piscina)}|${String(r.Genero || '').trim()}`;
-    const key = `${athleteKey(r)}|${scope}`;
-    const prev = best.get(key);
-    const c = toNum(r.Cent);
-    if (c <= 0) continue;
-
-    if (byAqua) {
-      const aq = getAqua(r);
-      const prevAq = prev ? getAqua(prev) : -1;
-      if (!prev || aq > prevAq || (aq === prevAq && c < toNum(prev.Cent))) {
-        best.set(key, r);
-      }
-    } else if (!prev || c < toNum(prev.Cent)) {
-      best.set(key, r);
+    m = s.match(/^(\d{4})[\/\-](\d{2})[\/\-](\d{2})/);
+    if (m) {
+      if (m[2] === '01' && m[3] === '01') return m[1];
+      return `${m[3]}/${m[2]}/${m[1]}`;
     }
-  }
-  return [...best.values()];
-}
-
-function populateDatalists() {
-  const nadDl = document.getElementById('dlNadadores');
-  const prDl = document.getElementById('dlPruebas');
-  const clubDl = document.getElementById('dlClubes');
-
-  if (clubDl) {
-    clubDl.innerHTML = CLUBES_SUGERIDOS.map(c => `<option value="${esc(c)}"></option>`).join('');
+    return s;
   }
 
-  const pool = poolIndividual();
-  if (nadDl && pool.length) {
-    const mapNames = new Map();
-    for (const r of pool) {
-      const raw = String(r.Nadador || '').trim();
-      const key = normTxt(raw);
-      if (key && !mapNames.has(key)) mapNames.set(key, raw);
+  function formatRecordTitle(rec) {
+    const rawTipo = String(rec.tipo || rec.ambito || rec.categoria || '').toUpperCase();
+    let ambitoTexto = 'Récord';
+    if (rawTipo.includes('AUT')) ambitoTexto = 'Récord Autonómico';
+    else if (rawTipo.includes('ESP') || rawTipo.includes('EST') || rawTipo.includes('NAC')) ambitoTexto = 'Récord Nacional';
+
+    const edad = rec.edad || rec.ano_edad || rec.categoria_edad || '';
+    const piscina = rec.piscina || rec.pis || '';
+    const prueba = rec.prueba || rec.evento || '';
+
+    const parts = [ambitoTexto];
+    if (edad) parts.push(`${edad} años`);
+    if (piscina) parts.push(`piscina ${piscina}m`);
+    if (prueba) parts.push(prueba);
+    return parts.join(' ');
+  }
+
+  function parseMarcaToSeg(val) {
+    if (val === null || val === undefined) return null;
+    if (typeof val === 'number') return Number.isFinite(val) && val > 0 ? val : null;
+    const s = String(val).trim().replace(',', '.');
+    if (!s) return null;
+    if (s.includes(':')) {
+      const p = s.split(':');
+      const m = Number(p[0]);
+      const sec = Number(p[1]);
+      if (Number.isFinite(m) && Number.isFinite(sec)) return m * 60 + sec;
     }
-    const nombres = [...mapNames.values()].sort((a, b) => a.localeCompare(b, 'es'));
-    nadDl.innerHTML = nombres.map(n => `<option value="${esc(n)}"></option>`).join('');
+    const n = Number(s);
+    return Number.isFinite(n) && n > 0 ? n : null;
   }
 
-  if (prDl && pool.length) {
-    const pruebas = [...new Set(pool.map(r => String(r.Prueba || '').replace(/\s+/g, ' ').trim()).filter(Boolean))]
-      .sort((a, b) => a.localeCompare(b, 'es'));
-    prDl.innerHTML = pruebas.map(p => `<option value="${esc(p)}"></option>`).join('');
+  async function fetchJson(url) {
+    const res = await fetch(url, { cache: 'default' });
+    if (!res.ok) throw new Error(`HTTP ${res.status} en ${url}`);
+    return res.json();
   }
-}
 
-async function preloadForFilters() {
-  if (state.preloading) return;
-  state.preloading = true;
-  try {
-    await loadTab('cv');
-    populateDatalists();
-    await loadTab('esp');
-    populateDatalists();
-    setStatus('Listas completas de nadadores y pruebas cargadas.');
-  } catch {
-    setStatus('Listo.');
-  } finally {
-    state.preloading = false;
+  async function loadTopFile(ambito, piscina) {
+    const key = `${ambito}_${piscina}`;
+    if (state.topCache[key]) return state.topCache[key];
+    setStatus('Accediendo a información...');
+    const url = DATA_FILES.top[ambito]?.[piscina];
+    if (!url) return [];
+    const data = await fetchJson(url);
+    const rows = Array.isArray(data) ? data : (data.rows || []);
+    state.topCache[key] = rows;
+    return rows;
   }
-}
 
-function renderExcelTable({ columns, rows, topHtml = '' }) {
-  const container = document.getElementById('resultsCard');
-  state.colFilters = {};
-  state.tableSort = { key: '', dir: 'asc' };
+  async function loadAllTopRows(ambito) {
+    const [r50, r25] = await Promise.all([
+      loadTopFile(ambito, '50'),
+      loadTopFile(ambito, '25')
+    ]);
+    return [
+      ...r50.map((r) => ({ ...r, piscina: r.piscina || '50' })),
+      ...r25.map((r) => ({ ...r, piscina: r.piscina || '25' }))
+    ];
+  }
 
-  function draw() {
-    let list = rows.filter(r => {
-      for (const c of columns) {
-        if (!c.filterable) continue;
-        const fv = state.colFilters[c.key];
-        if (!fv || fv === 'ALL') continue;
-        if (c.filterType === 'select') {
-          const val = c.filterVal ? c.filterVal(r) : String(c.val(r) ?? '');
-          if (val !== fv) return false;
-        } else {
-          const hay = normTxt(c.filterVal ? c.filterVal(r) : c.val(r));
-          if (!hay.includes(normTxt(fv))) return false;
+  function getRecordsForSwimmer(nombre) {
+    const target = normalizeText(nombre);
+    if (!target) return [];
+    return state.records.filter((r) => {
+      const holder = normalizeText(r.nadador || r.nombre || r.titular || '');
+      return holder && (holder === target || holder.includes(target) || target.includes(holder));
+    });
+  }
+
+  function renderSortableTable(container, columns, rows, defaultSortKey = null) {
+    state.tableData.columns = columns;
+    state.tableData.rows = rows;
+    if (defaultSortKey && !state.tableData.sortKey) {
+      state.tableData.sortKey = defaultSortKey;
+      state.tableData.sortDir = 1;
+    }
+
+    const draw = () => {
+      const filters = state.tableData.filters;
+      const sortKey = state.tableData.sortKey;
+      const sortDir = state.tableData.sortDir;
+
+      const filtered = rows.filter((row) =>
+        columns.every((col) => {
+          const f = normalizeText(filters[col.key] || '');
+          if (!f) return true;
+          const raw = col.filterValue ? col.filterValue(row) : row[col.key];
+          return normalizeText(raw).includes(f);
+        })
+      );
+
+      const sorted = [...filtered].sort((a, b) => {
+        if (!sortKey) return 0;
+        const col = columns.find((c) => c.key === sortKey);
+        const va = col?.sortValue ? col.sortValue(a) : a[sortKey];
+        const vb = col?.sortValue ? col.sortValue(b) : b[sortKey];
+        if (typeof va === 'number' && typeof vb === 'number') {
+          return (va - vb) * sortDir;
         }
+        return String(va ?? '').localeCompare(String(vb ?? ''), 'es', { numeric: true }) * sortDir;
+      });
+
+      const headHtml = columns
+        .map((c) => {
+          const arrow = sortKey === c.key ? (sortDir === 1 ? ' ▲' : ' ▼') : '';
+          const val = escapeHtml(filters[c.key] || '');
+          return `
+            <th>
+              <div class="th-sort" data-sort="${escapeHtml(c.key)}">${escapeHtml(c.label)}${arrow}</div>
+              <input class="th-filter" data-filter="${escapeHtml(c.key)}" value="${val}" placeholder="Filtrar..." />
+            </th>`;
+        })
+        .join('');
+
+      const bodyHtml = sorted.length
+        ? sorted
+            .map(
+              (r) =>
+                `<tr>${columns
+                  .map((c) => `<td>${c.render ? c.render(r) : escapeHtml(r[c.key] ?? '')}</td>`)
+                  .join('')}</tr>`
+            )
+            .join('')
+        : `<tr><td colspan="${columns.length}" class="empty">No hay filas con esos filtros.</td></tr>`;
+
+      container.innerHTML = `
+        <div class="controls" style="margin-bottom:10px;">
+          <button type="button" class="ghost" id="btnClearColFilters">Limpiar filtros de columnas</button>
+          <span class="status" style="margin:0;">${sorted.length} filas</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr>${headHtml}</tr></thead>
+            <tbody>${bodyHtml}</tbody>
+          </table>
+        </div>
+      `;
+
+      container.querySelectorAll('.th-sort').forEach((el) => {
+        el.addEventListener('click', () => {
+          const key = el.dataset.sort;
+          if (state.tableData.sortKey === key) {
+            state.tableData.sortDir *= -1;
+          } else {
+            state.tableData.sortKey = key;
+            state.tableData.sortDir = 1;
+          }
+          draw();
+        });
+      });
+
+      container.querySelectorAll('.th-filter').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          state.tableData.filters[inp.dataset.filter] = inp.value;
+          draw();
+        });
+      });
+
+      const clearBtn = container.querySelector('#btnClearColFilters');
+      if (clearBtn) {
+        clearBtn.addEventListener('click', () => {
+          state.tableData.filters = {};
+          draw();
+        });
+      }
+    };
+
+    draw();
+  }
+
+  async function syncNadadorClubOptions() {
+    const ambito = $('fAmbito')?.value || 'CV';
+    const selClub = $('fClubNadador');
+    if (!selClub) return;
+    try {
+      const rows = await loadAllTopRows(ambito);
+      const clubs = collectUniqueClubs(rows);
+      populateClubSelect(selClub, clubs);
+      const pool = selClub.value
+        ? rows.filter((r) => normalizeText(r.club) === selClub.value)
+        : rows;
+      const swimmers = [...new Set(pool.map((r) => String(r.nadador || r.nombre || '').trim()).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, 'es'));
+      const dl = $('nadadoresList');
+      if (dl) {
+        dl.innerHTML = swimmers.map((s) => `<option value="${escapeHtml(s)}"></option>`).join('');
+      }
+    } catch {
+      // Si falla la carga previa, no bloquea el filtro
+    }
+  }
+
+  function renderFilters() {
+    const fc = $('filtersCard');
+    state.tableData.filters = {};
+    state.tableData.sortKey = null;
+
+    if (state.view === 'nadador') {
+      fc.innerHTML = `
+        <div class="controls">
+          <select id="fAmbito">
+            <option value="CV">CV</option>
+            <option value="ESP">ESP</option>
+          </select>
+          <label>Club:
+            <select id="fClubNadador" style="min-width:190px;">
+              <option value="">Todos los clubes</option>
+            </select>
+          </label>
+          <label>Nadador:
+            <input id="fNadador" type="text" list="nadadoresList" placeholder="Escribe o elige de la lista" style="min-width:220px;" />
+            <datalist id="nadadoresList"></datalist>
+          </label>
+          <label><input id="fSoloAut" type="checkbox" /> Solo especialidades con mínima AUT superada</label>
+          <button type="button" class="primary" id="btnBuscar">Analizar</button>
+        </div>
+      `;
+      $('fAmbito').addEventListener('change', async () => {
+        if ($('fClubNadador')) $('fClubNadador').value = '';
+        await syncNadadorClubOptions();
+      });
+      $('fClubNadador').addEventListener('change', async () => {
+        if ($('fNadador')) $('fNadador').value = '';
+        await syncNadadorClubOptions();
+        runNadador();
+      });
+      $('btnBuscar').addEventListener('click', () => runNadador());
+      syncNadadorClubOptions();
+    } else if (state.view === 'aut') {
+      fc.innerHTML = `
+        <div class="controls">
+          <label>Año:
+            <select id="fAno"><option value="">Todos</option><option value="2012">2012</option><option value="2013">2013</option></select>
+          </label>
+          <label>Sexo:
+            <select id="fSexo"><option value="">Todos</option><option value="M">M</option><option value="F">F</option></select>
+          </label>
+          <button type="button" class="primary" id="btnBuscar">Consultar</button>
+        </div>
+      `;
+      $('btnBuscar').addEventListener('click', runAut);
+    } else if (state.view === 'radar') {
+      fc.innerHTML = `
+        <div class="controls">
+          <label>Ámbito:
+            <select id="fAmbitoRec">
+              <option value="">Todos</option>
+              <option value="AUT">Autonómica</option>
+              <option value="EST">Nacional</option>
+              <option value="AUT->ESP">AUT->ESP</option>
+            </select>
+          </label>
+          <label>Club:
+            <select id="fClubRec" style="min-width:190px;">
+              <option value="">Todos los clubes</option>
+            </select>
+          </label>
+          <label>Piscina:
+            <select id="fPisRec"><option value="">Todas</option><option value="50">50m</option><option value="25">25m</option></select>
+          </label>
+          <label>Buscar texto:
+            <input id="fTextoRec" type="text" placeholder="Nadador, club o prueba" />
+          </label>
+          <button type="button" class="primary" id="btnBuscar">Filtrar</button>
+        </div>
+      `;
+      populateClubSelect($('fClubRec'), collectUniqueClubs(state.records));
+      $('btnBuscar').addEventListener('click', runRadar);
+    } else if (state.view === 'topx') {
+      fc.innerHTML = `
+        <div class="controls">
+          <select id="fAmbitoTop"><option value="CV">CV</option><option value="ESP">ESP</option></select>
+          <select id="fPisTop"><option value="50">50m</option><option value="25">25m</option></select>
+          <label>Límite: <input id="fLimit" type="number" value="25" min="1" max="60" style="width:72px;" /></label>
+          <button type="button" class="primary" id="btnBuscar">Cargar TOP</button>
+        </div>
+      `;
+      $('btnBuscar').addEventListener('click', runTopX);
+    } else if (state.view === 'top3') {
+      fc.innerHTML = `
+        <div class="controls">
+          <select id="fAmbitoCesa"><option value="CV">CV</option><option value="ESP">ESP</option></select>
+          <label><input id="fCesa" type="checkbox" checked /> Filtro CESA (50m: 01/07–31/12/2026 · 25m: 01/10–31/12/2026)</label>
+          <button type="button" class="primary" id="btnBuscar">Calcular TOP 3</button>
+        </div>
+      `;
+      $('btnBuscar').addEventListener('click', runTop3);
+    } else if (state.view === 'relevos') {
+      fc.innerHTML = `
+        <div class="controls">
+          <label>Club: <input id="fClub" type="text" placeholder="Nombre del club" /></label>
+          <button type="button" class="primary" id="btnBuscar">Buscar relevos</button>
+        </div>
+      `;
+      $('btnBuscar').addEventListener('click', runRelevos);
+    } else if (state.view === 'historicos') {
+      fc.innerHTML = `
+        <div class="controls">
+          <label>Nadador: <input id="fHistNadador" type="text" placeholder="Nombre del nadador" /></label>
+          <button type="button" class="primary" id="btnBuscar">Ver históricos</button>
+        </div>
+      `;
+      $('btnBuscar').addEventListener('click', runHistoricos);
+    }
+  }
+
+  async function runNadador() {
+    setStatus('Accediendo a información...');
+    const ambito = $('fAmbito')?.value || 'CV';
+    const clubKey = ($('fClubNadador')?.value || '').trim();
+    const nombreInput = ($('fNadador')?.value || '').trim();
+    const soloAut = Boolean($('fSoloAut')?.checked);
+
+    const allRows = await loadAllTopRows(ambito);
+    const clubs = collectUniqueClubs(allRows);
+    const clubLabel = clubs.find((c) => c.key === clubKey)?.label || clubKey;
+
+    const clubRows = clubKey
+      ? allRows.filter((r) => normalizeText(r.club) === clubKey)
+      : allRows;
+
+    const swimmers = [...new Set(
+      clubRows
+        .map((r) => String(r.nadador || r.nombre || '').trim())
+        .filter(Boolean)
+    )].sort((a, b) => a.localeCompare(b, 'es'));
+
+    const dl = $('nadadoresList');
+    if (dl) {
+      dl.innerHTML = swimmers.map((s) => `<option value="${escapeHtml(s)}"></option>`).join('');
+    }
+
+    const recs = getRecordsForSwimmer(nombreInput);
+
+    const clubRosterHtml = clubKey
+      ? `<div class="holder-box">
+           <strong>Nadadores de ${escapeHtml(clubLabel)} (${swimmers.length}):</strong>
+           <div class="swimmer-chips">
+             <button type="button" class="swimmer-chip ${!nombreInput ? 'active' : ''}" data-swimmer="">Todos</button>
+             ${swimmers
+               .map(
+                 (s) => `<button type="button" class="swimmer-chip ${normalizeText(s) === normalizeText(nombreInput) ? 'active' : ''}" data-swimmer="${escapeHtml(s)}">${escapeHtml(s)}</button>`
+               )
+               .join('')}
+           </div>
+         </div>`
+      : '';
+
+    const holderHtml = nombreInput
+      ? `<div class="holder-box">
+           <strong>Récords vigentes que ostenta ${escapeHtml(nombreInput)}:</strong>
+           ${
+             recs.length
+               ? `<ul>${recs
+                   .map((r) => {
+                     const titulo = formatRecordTitle(r);
+                     const marca = r.marca || r.tiempo || '';
+                     const fecha = formatRecordDate(r.fecha || '');
+                     return `<li><strong>${escapeHtml(titulo)}</strong>${marca ? ` · ${escapeHtml(marca)}` : ''}${fecha ? ` (${escapeHtml(fecha)})` : ''}</li>`;
+                   })
+                   .join('')}</ul>`
+               : ' Ninguno registrado en la tabla de récords vigentes.'
+           }
+         </div>`
+      : '';
+
+    const matches = clubRows.filter((r) => {
+      if (!nombreInput) return true;
+      return normalizeText(r.nadador || r.nombre || '').includes(normalizeText(nombreInput));
+    });
+
+    const filtered = soloAut
+      ? matches.filter((r) => Boolean(r.minima_aut || r.aut_superada))
+      : matches;
+
+    const rc = $('resultsCard');
+    rc.innerHTML = clubRosterHtml + holderHtml + '<div id="nadadorTable"></div>';
+
+    rc.querySelectorAll('.swimmer-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if ($('fNadador')) $('fNadador').value = btn.dataset.swimmer || '';
+        runNadador();
+      });
+    });
+
+    renderSortableTable(
+      $('nadadorTable'),
+      [
+        { key: 'nadador', label: 'Nadador' },
+        { key: 'prueba', label: 'Prueba' },
+        { key: 'piscina', label: 'Piscina' },
+        { key: 'marca', label: 'Marca', sortValue: (r) => parseMarcaToSeg(r.marca) ?? 999999 },
+        { key: 'aqua', label: 'AQUA', sortValue: (r) => Number(r.aqua || 0) },
+        { key: 'club', label: 'Club' },
+        { key: 'fecha', label: 'Fecha', render: (r) => escapeHtml(formatRecordDate(r.fecha)) }
+      ],
+      filtered,
+      'aqua'
+    );
+    setStatus('Datos cargados.');
+  }
+
+  function runAut() {
+    setStatus('Accediendo a información...');
+    const ano = $('fAno')?.value || '';
+    const sexo = $('fSexo')?.value || '';
+    const rows = state.aut.filter((r) => {
+      if (ano && String(r.ano || r.year || '') !== ano) return false;
+      if (sexo && String(r.sexo || '').toUpperCase() !== sexo) return false;
+      return true;
+    });
+
+    renderSortableTable(
+      $('resultsCard'),
+      [
+        { key: 'nadador', label: 'Nadador' },
+        { key: 'ano', label: 'Año' },
+        { key: 'sexo', label: 'Sexo' },
+        { key: 'club', label: 'Club' },
+        { key: 'prueba', label: 'Prueba' },
+        { key: 'marca', label: 'Marca' },
+        { key: 'estado', label: 'Estado' }
+      ],
+      rows
+    );
+    setStatus('Datos cargados.');
+  }
+
+  function runRadar() {
+    setStatus('Accediendo a información...');
+    const ambFilter = ($('fAmbitoRec')?.value || '').trim().toUpperCase();
+    const clubKey = ($('fClubRec')?.value || '').trim();
+    const pisFilter = ($('fPisRec')?.value || '').trim();
+    const txtFilter = normalizeText($('fTextoRec')?.value || '');
+
+    const rows = state.records.filter((r) => {
+      const normAmb = normalizeAmbitoLabel(r.tipo || r.ambito || '').toUpperCase();
+      if (ambFilter === 'AUT' && !normAmb.startsWith('AUTON')) return false;
+      if (ambFilter === 'EST' && !normAmb.startsWith('NAC')) return false;
+      if (ambFilter === 'AUT->ESP' && normAmb !== 'AUT->ESP') return false;
+      if (clubKey && normalizeText(r.club || '') !== clubKey) return false;
+      if (pisFilter && String(r.piscina || '') !== pisFilter) return false;
+      if (txtFilter) {
+        const blob = normalizeText(
+          `${r.nadador || ''} ${r.club || ''} ${r.prueba || ''} ${r.tipo || ''} ${r.ambito || ''}`
+        );
+        if (!blob.includes(txtFilter)) return false;
       }
       return true;
     });
 
-    if (state.tableSort.key) {
-      const col = columns.find(c => c.key === state.tableSort.key);
-      if (col) {
-        const mul = state.tableSort.dir === 'desc' ? -1 : 1;
-        list = [...list].sort((a, b) => {
-          const va = col.sortVal ? col.sortVal(a) : col.val(a);
-          const vb = col.sortVal ? col.sortVal(b) : col.val(b);
-          if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * mul;
-          return String(va ?? '').localeCompare(String(vb ?? ''), 'es') * mul;
-        });
-      }
-    }
-
-    const thead = `<tr>${columns.map(c => {
-      const arrow = state.tableSort.key === c.key ? (state.tableSort.dir === 'asc' ? ' ▲' : ' ▼') : '';
-      let filterHtml = '';
-      if (c.filterable) {
-        const cur = state.colFilters[c.key] ?? (c.filterType === 'select' ? 'ALL' : '');
-        if (c.filterType === 'select' && Array.isArray(c.options)) {
-          filterHtml = `<select class="th-filter" data-col-filter="${esc(c.key)}">
-            ${c.options.map(o => `<option value="${esc(o.value)}" ${cur === o.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
-          </select>`;
-        } else {
-          filterHtml = `<input class="th-filter" data-col-filter="${esc(c.key)}" value="${esc(cur)}" placeholder="Filtrar..." />`;
+    renderSortableTable(
+      $('resultsCard'),
+      [
+        { key: 'nadador', label: 'Nadador' },
+        { key: 'club', label: 'Club' },
+        { key: 'prueba', label: 'Prueba' },
+        { key: 'piscina', label: 'Piscina' },
+        { key: 'marca', label: 'Marca' },
+        {
+          key: 'ambito',
+          label: 'Ámbito',
+          filterValue: (r) => normalizeAmbitoLabel(r.tipo || r.ambito || ''),
+          render: (r) => escapeHtml(normalizeAmbitoLabel(r.tipo || r.ambito || ''))
+        },
+        {
+          key: 'fecha',
+          label: 'Fecha',
+          filterValue: (r) => formatRecordDate(r.fecha || ''),
+          render: (r) => escapeHtml(formatRecordDate(r.fecha || ''))
         }
-      }
-      return `<th>
-        <div class="th-sort" data-sort="${esc(c.key)}">${esc(c.label)}${arrow}</div>
-        ${filterHtml}
-      </th>`;
-    }).join('')}</tr>`;
+      ],
+      rows
+    );
+    setStatus('Datos cargados.');
+  }
 
-    const tbody = list.length
-      ? list.map(r => `<tr>${columns.map(c => `<td>${c.html ? c.html(r) : esc(c.val(r))}</td>`).join('')}</tr>`).join('')
-      : `<tr><td colspan="${columns.length}">Sin resultados con estos filtros.</td></tr>`;
+  async function runTopX() {
+    setStatus('Accediendo a información...');
+    const ambito = $('fAmbitoTop')?.value || 'CV';
+    const piscina = $('fPisTop')?.value || '50';
+    const limit = Math.min(60, Math.max(1, Number($('fLimit')?.value || 25)));
+    const rows = (await loadTopFile(ambito, piscina)).slice(0, limit);
 
-    container.innerHTML = `
-      ${topHtml}
-      <div class="controls" style="margin-bottom:8px;">
-        <button class="ghost" id="btnResetCols">Limpiar filtros de columnas</button>
-        <span style="font-size:12px;color:#64748b">${list.length} filas</span>
-      </div>
-      <div class="table-wrap"><table><thead>${thead}</thead><tbody>${tbody}</tbody></table></div>`;
+    renderSortableTable(
+      $('resultsCard'),
+      [
+        { key: 'nadador', label: 'Nadador' },
+        { key: 'club', label: 'Club' },
+        { key: 'prueba', label: 'Prueba' },
+        { key: 'marca', label: 'Marca' },
+        { key: 'aqua', label: 'AQUA' },
+        { key: 'fecha', label: 'Fecha', render: (r) => escapeHtml(formatRecordDate(r.fecha)) }
+      ],
+      rows
+    );
+    setStatus('Datos cargados.');
+  }
 
-    const btnReset = document.getElementById('btnResetCols');
-    if (btnReset) {
-      btnReset.onclick = () => {
-        state.colFilters = {};
-        draw();
-      };
+  function inRange(dateStr, startStr, endStr) {
+    const s = String(dateStr || '').trim();
+    let d = null;
+    let m = s.match(/^(\d{2})[\/\-](\d{2})[\/\-](\d{4})$/);
+    if (m) d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+    else {
+      m = s.match(/^(\d{4})[\/\-](\d{2})[\/\-](\d{2})/);
+      if (m) d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    }
+    if (!d || Number.isNaN(d.getTime())) return false;
+    const start = new Date(startStr);
+    const end = new Date(endStr);
+    return d >= start && d <= end;
+  }
+
+  async function runTop3() {
+    setStatus('Accediendo a información...');
+    const ambito = $('fAmbitoCesa')?.value || 'CV';
+    const cesa = Boolean($('fCesa')?.checked);
+
+    const rows50 = (await loadTopFile(ambito, '50')).filter((r) =>
+      cesa ? inRange(r.fecha, '2026-07-01', '2026-12-31') : true
+    );
+    const rows25 = (await loadTopFile(ambito, '25')).filter((r) =>
+      cesa ? inRange(r.fecha, '2026-10-01', '2026-12-31') : true
+    );
+
+    const combined = [
+      ...rows50.map((r) => ({ ...r, piscina: '50' })),
+      ...rows25.map((r) => ({ ...r, piscina: '25' }))
+    ];
+
+    const groups = new Map();
+    for (const r of combined) {
+      const key = `${r.prueba || 'Prueba'} · ${r.piscina}m`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(r);
     }
 
-    container.querySelectorAll('[data-col-filter]').forEach(el => {
-      const handler = () => {
-        state.colFilters[el.dataset.colFilter] = el.value;
-        draw();
-      };
-      el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', handler);
+    const cards = [...groups.entries()].map(([key, list]) => {
+      const top3 = [...list]
+        .sort((a, b) => Number(b.aqua || 0) - Number(a.aqua || 0))
+        .slice(0, 3);
+      return `
+        <div class="top3-card">
+          <div class="top3-head">
+            <h4>${escapeHtml(key)}</h4>
+            <span class="top3-pis">${cesa ? 'CESA' : 'TOP 3'}</span>
+          </div>
+          ${top3
+            .map(
+              (item, i) => `
+              <div class="top3-row">
+                <span class="top3-medal">#${i + 1}</span>
+                <div>
+                  <strong>${escapeHtml(item.nadador || '')}</strong>
+                  <span class="top3-club">${escapeHtml(item.club || '')}</span>
+                </div>
+                <div class="top3-mark">
+                  ${escapeHtml(item.marca || '')}
+                  <span class="top3-aqua">${escapeHtml(item.aqua || 0)} AQUA</span>
+                </div>
+              </div>`
+            )
+            .join('')}
+        </div>
+      `;
     });
 
-    container.querySelectorAll('[data-sort]').forEach(th => {
-      th.onclick = () => {
-        const key = th.dataset.sort;
-        if (state.tableSort.key === key) {
-          state.tableSort.dir = state.tableSort.dir === 'asc' ? 'desc' : 'asc';
-        } else {
-          state.tableSort.key = key;
-          state.tableSort.dir = 'asc';
-        }
-        draw();
-      };
-    });
+    $('resultsCard').innerHTML = cards.length
+      ? `<div class="top3-list">${cards.join('')}</div>`
+      : '<div class="empty">No hay marcas en el rango seleccionado.</div>';
+    setStatus('Datos cargados.');
   }
 
-  draw();
-}
-
-function calcFourRanks(mark, pool) {
-  const base = pool.filter(x =>
-    normPrueba(x.Prueba) === normPrueba(mark.Prueba) &&
-    normPiscina(x.Piscina) === normPiscina(mark.Piscina) &&
-    String(x.Genero || '').trim() === String(mark.Genero || '').trim()
-  );
-
-  const bestPos = (rows) => {
-    const best = bestMarkPerAthlete(rows, `${normPrueba(mark.Prueba)}|${normPiscina(mark.Piscina)}|${String(mark.Genero || '').trim()}`);
-    const sorted = best.sort((a, b) => toNum(a.Cent) - toNum(b.Cent));
-    const idx = sorted.findIndex(x => athleteKey(x) === athleteKey(mark));
-    return idx >= 0 ? `${idx + 1}` : '-';
-  };
-
-  const esp = base.filter(x => x._amb === 'ESP');
-  const cv = base.filter(x => x._amb === 'CV');
-
-  return {
-    espInf: bestPos(esp.filter(x => [2012, 2013].includes(Number(x.Anio)))),
-    espEdad: bestPos(esp.filter(x => Number(x.Anio) === Number(mark.Anio))),
-    cvInf: bestPos(cv.filter(x => [2012, 2013].includes(Number(x.Anio)))),
-    cvEdad: bestPos(cv.filter(x => Number(x.Anio) === Number(mark.Anio)))
-  };
-}
-
-function evalMinima(mark, ambito, umbralPct) {
-  const mins = state.mem.minimas || [];
-  const m = mins.find(x =>
-    String(x.Ambito || '').trim() === ambito &&
-    normPrueba(x.Prueba) === normPrueba(mark.Prueba) &&
-    normPiscina(x.Piscina) === normPiscina(mark.Piscina) &&
-    String(x.Genero || '').trim() === String(mark.Genero || '').trim() &&
-    String(x.Anio_O_Cat || '').trim() === String(mark.Anio || '').trim()
-  );
-  if (!m) return { kind: 'none', badge: '<span class="badge">Sin mínima</span>', meta: '-' };
-
-  const esManual = /manual/i.test(String(mark.Crono || ''));
-  const exigeElec = ambito === 'EST' || /electr/i.test(String(m.Notas || ''));
-  if (esManual && exigeElec) {
-    return {
-      kind: 'bad',
-      badge: '<span class="badge bad">MANUAL excluido</span>',
-      meta: `Mín ${esc(m.Marca_Minima)}`
-    };
+  function runRelevos() {
+    setStatus('Accediendo a información...');
+    const club = normalizeText($('fClub')?.value || '');
+    const rows = state.relevos.filter((r) =>
+      club ? normalizeText(r.club || '').includes(club) : true
+    );
+    renderSortableTable(
+      $('resultsCard'),
+      [
+        { key: 'club', label: 'Club' },
+        { key: 'prueba', label: 'Prueba' },
+        { key: 'piscina', label: 'Piscina' },
+        { key: 'marca', label: 'Marca' },
+        { key: 'fecha', label: 'Fecha', render: (r) => escapeHtml(formatRecordDate(r.fecha)) }
+      ],
+      rows
+    );
+    setStatus('Datos cargados.');
   }
 
-  const minCent = toNum(m.Cent_Minima);
-  const c = toNum(mark.Cent);
-  if (minCent <= 0 || c <= 0) return { kind: 'none', badge: '-', meta: '-' };
-
-  const diffCent = c - minCent;
-  const diffTxt = fmtDiffCent(diffCent);
-
-  if (c <= minCent) {
-    return {
-      kind: 'ok',
-      badge: `<span class="badge ok">SUPERADA (${diffTxt})</span>`,
-      meta: `Mín ${esc(m.Marca_Minima)}`
-    };
+  function runHistoricos() {
+    setStatus('Accediendo a información...');
+    const nombre = normalizeText($('fHistNadador')?.value || '');
+    const rows = state.historicos.filter((r) =>
+      nombre ? normalizeText(r.nadador || r.nombre || '').includes(nombre) : true
+    );
+    renderSortableTable(
+      $('resultsCard'),
+      [
+        { key: 'nadador', label: 'Nadador' },
+        { key: 'prueba', label: 'Prueba' },
+        { key: 'piscina', label: 'Piscina' },
+        { key: 'marca', label: 'Marca' },
+        { key: 'fecha', label: 'Fecha', render: (r) => escapeHtml(formatRecordDate(r.fecha)) }
+      ],
+      rows
+    );
+    setStatus('Datos cargados.');
   }
-  const pct = (diffCent / minCent) * 100;
-  if (pct <= umbralPct) {
-    return {
-      kind: 'near',
-      badge: `<span class="badge near">Próxima (${diffTxt})</span>`,
-      meta: `Mín ${esc(m.Marca_Minima)}`
-    };
-  }
-  return {
-    kind: 'none',
-    badge: `<span class="badge">${diffTxt}</span>`,
-    meta: `Mín ${esc(m.Marca_Minima)}`
-  };
-}
 
-function matchAmbitoRecord(rawAmb, target) {
-  const a = normTxt(rawAmb);
-  if (target === 'AUT') return a === 'aut' || a === 'mma' || a === 'cv' || a.includes('autonom');
-  if (target === 'EST') return a === 'est' || a === 'esp' || a.includes('estatal') || a.includes('nacional');
-  return false;
-}
-
-function pickBestRecord(recs, ambito, mark, cat) {
-  const candidates = recs.filter(r =>
-    matchAmbitoRecord(r.Ambito, ambito) &&
-    normPrueba(r.Prueba) === normPrueba(mark.Prueba) &&
-    normPiscina(r.Piscina) === normPiscina(mark.Piscina) &&
-    String(r.Genero || '').trim() === String(mark.Genero || '').trim() &&
-    (!cat || String(r.Anio_O_Cat || '').trim() === cat)
-  );
-  if (!candidates.length) return null;
-  candidates.sort((a, b) => (parseFechaMs(b.Fecha) ?? 0) - (parseFechaMs(a.Fecha) ?? 0));
-  return candidates[0];
-}
-
-function getRecordsVigentesMark(mark) {
-  const recs = state.mem.records || [];
-  const tramo = tramoPorAnio(mark.Anio);
-  const nadNorm = normTxt(mark.Nadador);
-  const c = toNum(mark.Cent);
-  const items = [];
-
-  const recAut = pickBestRecord(recs, 'AUT', mark, tramo) || pickBestRecord(recs, 'AUT', mark, '');
-  if (recAut) {
-    const recCent = toNum(recAut.Cent_Record);
-    const diffCent = recCent > 0 ? c - recCent : 0;
-    const holder = String(recAut.Nadador_O_Club || '').trim();
-    const holderNorm = normTxt(holder);
-    const ostenta = Boolean(nadNorm && holderNorm && (holderNorm.includes(nadNorm) || nadNorm.includes(holderNorm)));
-    const superado = ostenta || (recCent > 0 && c <= recCent);
-    items.push({
-      ambito: 'AUT',
-      cat: recAut.Anio_O_Cat || tramo,
-      diffCent,
-      ostenta,
-      superado,
-      rec: recAut
+  async function init() {
+    setStatus('Accediendo a información...');
+    document.querySelectorAll('#tabs button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#tabs button').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.view = btn.dataset.view;
+        renderFilters();
+      });
     });
 
-    if (superado) {
-      const recEst = pickBestRecord(recs, 'EST', mark, tramo) || pickBestRecord(recs, 'EST', mark, 'ABS') || pickBestRecord(recs, 'EST', mark, '');
-      if (recEst) {
-        const estCent = toNum(recEst.Cent_Record);
-        const estDiff = estCent > 0 ? c - estCent : 0;
-        const estHolder = String(recEst.Nadador_O_Club || '').trim();
-        const estHolderNorm = normTxt(estHolder);
-        const estOstenta = Boolean(nadNorm && estHolderNorm && (estHolderNorm.includes(nadNorm) || nadNorm.includes(estHolderNorm)));
-        items.push({
-          ambito: 'EST',
-          cat: recEst.Anio_O_Cat || 'ABS',
-          diffCent: estDiff,
-          ostenta: estOstenta,
-          superado: estOstenta || (estCent > 0 && c <= estCent),
-          rec: recEst
-        });
-      }
-    }
-  }
-  return items;
-}
-
-function getRecordsOstentadosPorNadador(qNorm) {
-  if (!qNorm) return [];
-  const recs = state.mem.records || [];
-  return recs.filter(r => {
-    const holder = normTxt(r.Nadador_O_Club);
-    return holder && (holder.includes(qNorm) || qNorm.includes(holder));
-  });
-}
-
-function compararRelevoReal(def, sex, sumaCent) {
-  const sources = [
-    { name: 'RFEN', rows: state.mem.relevos_rfen || [] },
-    { name: 'FNCV', rows: state.mem.relevos_fncv || [] },
-    { name: 'Clubes', rows: state.mem.relevos_club || [] }
-  ];
-
-  for (const src of sources) {
-    const refs = src.rows
-      .filter(r =>
-        normPrueba(r.Prueba) === normPrueba(def.nombre) &&
-        normPiscina(r.Piscina) === def.pisc &&
-        String(r.Genero || '').trim() === sex &&
-        toNum(r.Cent) > 0
-      )
-      .sort((a, b) => toNum(a.Cent) - toNum(b.Cent));
-
-    if (!refs.length) continue;
-
-    const last = refs[refs.length - 1];
-    const lastCent = toNum(last.Cent);
-    const pos = refs.filter(r => toNum(r.Cent) < sumaCent).length + 1;
-
-    if (sumaCent <= lastCent) {
-      return {
-        label: `#${pos} / ${refs.length + 1} (${src.name})`,
-        detail: `Dentro del listado ${src.name} (último: ${fmtCent(lastCent)})`
-      };
-    }
-
-    const diff = sumaCent - lastCent;
-    return {
-      label: `Fuera de TOP ${refs.length} (${src.name})`,
-      detail: `Último (#${refs.length}): ${fmtCent(lastCent)} · +${fmtCent(diff)} atrás`
-    };
-  }
-
-  return { label: '-', detail: 'Sin listado de referencia' };
-}
-
-const ESTADO_OPTIONS = [
-  { value: 'ALL', label: 'Todos' },
-  { value: 'ok', label: 'SUPERADA' },
-  { value: 'near', label: 'Próxima' },
-  { value: 'bad', label: 'MANUAL excluido' },
-  { value: 'none', label: 'Sin mínima / resto' }
-];
-
-const AMB_SELECT_HTML = `
-  <select id="selAmb">
-    <option value="CV" selected>CV</option>
-    <option value="ESP">ESP</option>
-  </select>`;
-
-function renderFilters() {
-  const f = document.getElementById('filtersCard');
-
-  if (state.view === 'nadador') {
-    f.innerHTML = `
-      <div class="controls">
-        ${AMB_SELECT_HTML}
-        <label>Nadador:
-          <input id="qNad" list="dlNadadores" autocomplete="off" placeholder="Escribe o elige de la lista" style="min-width:260px" />
-        </label>
-        <datalist id="dlNadadores"></datalist>
-        <button class="primary" id="btnGo">Buscar mejores marcas</button>
-      </div>`;
-    populateDatalists();
-    document.getElementById('btnGo').onclick = async () => {
-      try {
-        await ensureTabs(['esp', 'cv']);
-        const amb = document.getElementById('selAmb').value;
-        const q = normTxt(document.getElementById('qNad').value);
-        const pool = poolByAmb(amb);
-        const filtered = pool.filter(r => !q || normTxt(r.Nadador).includes(q));
-        const bestRows = bestMarkPerAthlete(filtered).slice(0, 250).map(r => ({
-          ...r,
-          _rk: calcFourRanks(r, poolIndividual()),
-          _lugar: getLugar(r),
-          _aqua: getAqua(r),
-          _fec: fmtFechaDato(r.Fecha)
-        }));
-        if (!bestRows.length) {
-          document.getElementById('resultsCard').innerHTML = '<div class="empty">Sin coincidencias.</div>';
-          return;
-        }
-        renderExcelTable({
-          rows: bestRows,
-          columns: [
-            { key: 'nad', label: 'Nadador', val: r => r.Nadador, filterable: true },
-            { key: 'anio', label: 'Año', val: r => r.Anio, sortVal: r => toNum(r.Anio), filterable: true },
-            { key: 'pr', label: 'Prueba', val: r => r.Prueba, filterable: true },
-            { key: 'pis', label: 'Piscina', val: r => normPiscina(r.Piscina), filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todas' }, { value: '25m', label: '25m' }, { value: '50m', label: '50m' }] },
-            { key: 'marca', label: 'Mejor marca', val: r => r.Marca, sortVal: r => toNum(r.Cent), html: r => `<strong>${esc(r.Marca)}</strong>` },
-            { key: 'ce', label: 'CV Edad', val: r => r._rk.cvEdad, sortVal: r => toNum(r._rk.cvEdad) || 99999 },
-            { key: 'ci', label: 'CV 2012+13', val: r => r._rk.cvInf, sortVal: r => toNum(r._rk.cvInf) || 99999 },
-            { key: 'ee', label: 'ESP Edad', val: r => r._rk.espEdad, sortVal: r => toNum(r._rk.espEdad) || 99999 },
-            { key: 'ei', label: 'ESP 2012+13', val: r => r._rk.espInf, sortVal: r => toNum(r._rk.espInf) || 99999 },
-            { key: 'aqua', label: 'AQUA', val: r => r._aqua || '-', sortVal: r => r._aqua, filterable: true },
-            { key: 'crono', label: 'Crono', val: r => r.Crono, filterable: true },
-            { key: 'fec', label: 'Fecha', val: r => r._fec, filterable: true },
-            { key: 'lugar', label: 'Lugar', val: r => r._lugar, filterable: true }
-          ]
-        });
-      } catch (e) { setStatus(e.message, true); }
-    };
-  } else if (state.view === 'topx') {
-    f.innerHTML = `
-      <div class="controls">
-        ${AMB_SELECT_HTML}
-        <label>Especialidad:
-          <input id="txPr" list="dlPruebas" autocomplete="off" placeholder="Elige o escribe prueba" style="min-width:170px" />
-        </label>
-        <datalist id="dlPruebas"></datalist>
-        <select id="txPis"><option>25m</option><option>50m</option></select>
-        <select id="txSex"><option>M</option><option>F</option></select>
-        <select id="txEdad"><option value="ALL">2012+2013</option><option value="2012">2012 (15 años)</option><option value="2013">2013 (14 años)</option></select>
-        <label>TOP X: <input id="txN" type="number" value="20" min="1" max="60" style="width:70px" /></label>
-        <button class="primary" id="btnGo">Filtrar</button>
-      </div>`;
-    populateDatalists();
-    document.getElementById('btnGo').onclick = async () => {
-      try {
-        await ensureTabs(['esp', 'cv']);
-        const amb = document.getElementById('selAmb').value;
-        const pr = normPrueba(document.getElementById('txPr').value || 'Braza 050');
-        const pis = document.getElementById('txPis').value;
-        const sex = document.getElementById('txSex').value;
-        const edad = document.getElementById('txEdad').value;
-        const n = Math.min(60, Math.max(1, Number(document.getElementById('txN').value || 20)));
-
-        const filtered = poolByAmb(amb).filter(r =>
-          normPrueba(r.Prueba) === pr &&
-          normPiscina(r.Piscina) === pis &&
-          String(r.Genero || '').trim() === sex &&
-          (edad === 'ALL' || String(r.Anio) === edad)
-        );
-
-        const rows = bestMarkPerAthlete(filtered, `${pr}|${pis}|${sex}`)
-          .sort((a, b) => toNum(a.Cent) - toNum(b.Cent))
-          .slice(0, n)
-          .map((r, i) => ({
-            ...r,
-            _pos: i + 1,
-            _fec: fmtFechaDato(r.Fecha),
-            _lugar: getLugar(r),
-            _aqua: getAqua(r)
-          }));
-
-        renderExcelTable({
-          rows,
-          columns: [
-            { key: 'pos', label: '#', val: r => r._pos, sortVal: r => r._pos },
-            { key: 'nad', label: 'Nadador', val: r => r.Nadador, filterable: true },
-            { key: 'club', label: 'Club', val: r => r.Club, filterable: true },
-            { key: 'anio', label: 'Año', val: r => r.Anio, sortVal: r => toNum(r.Anio), filterable: true },
-            { key: 'marca', label: 'Marca', val: r => r.Marca, sortVal: r => toNum(r.Cent), html: r => `<strong>${esc(r.Marca)}</strong>` },
-            { key: 'aqua', label: 'AQUA', val: r => r._aqua || '-', sortVal: r => r._aqua, filterable: true },
-            { key: 'crono', label: 'Crono', val: r => r.Crono, filterable: true },
-            { key: 'fec', label: 'Fecha', val: r => r._fec, filterable: true },
-            { key: 'lugar', label: 'Lugar', val: r => r._lugar, filterable: true }
-          ]
-        });
-      } catch (e) { setStatus(e.message, true); }
-    };
-  } else if (state.view === 'top3') {
-    f.innerHTML = `
-      <div class="controls">
-        ${AMB_SELECT_HTML}
-        <select id="t3Sex"><option>M</option><option>F</option></select>
-        <select id="t3Anio">
-          <option value="ALL">2012+2013</option>
-          <option value="2012">2012 (15 años)</option>
-          <option value="2013">2013 (14 años)</option>
-        </select>
-        <button class="primary" id="btnGo">Ver TOP 3</button>
-      </div>
-
-      <div class="sub-panel">
-        <h4>Filtros opcionales por piscina y rango de fechas</h4>
-        <div class="controls" style="margin-bottom:8px;">
-          <label><input type="checkbox" id="t3Use25" /> Activar filtro 25m</label>
-          <label>Desde: <input id="t3From25" type="date" /></label>
-          <label>Hasta: <input id="t3To25" type="date" /></label>
-        </div>
-        <div class="controls" style="margin-bottom:8px;">
-          <label><input type="checkbox" id="t3Use50" /> Activar filtro 50m</label>
-          <label>Desde: <input id="t3From50" type="date" /></label>
-          <label>Hasta: <input id="t3To50" type="date" /></label>
-        </div>
-        <div class="controls">
-          <label>
-            <input type="checkbox" id="t3CesaAqua" />
-            Aplicar criterio CESA (combinar 50m + 25m y ordenar por mejor AQUA)
-          </label>
-        </div>
-      </div>`;
-
-    const chkCesa = document.getElementById('t3CesaAqua');
-    chkCesa.onchange = () => {
-      if (chkCesa.checked) {
-        document.getElementById('t3From50').value = '2026-07-01';
-        document.getElementById('t3To50').value = '2026-12-31';
-        document.getElementById('t3From25').value = '2026-10-01';
-        document.getElementById('t3To25').value = '2026-12-31';
-        document.getElementById('t3Use50').checked = true;
-        document.getElementById('t3Use25').checked = true;
-        document.getElementById('btnGo').click();
-      } else {
-        document.getElementById('t3Use50').checked = false;
-        document.getElementById('t3Use25').checked = false;
-      }
-    };
-
-    document.getElementById('btnGo').onclick = async () => {
-      try {
-        await ensureTabs(['esp', 'cv']);
-        const amb = document.getElementById('selAmb').value;
-        const sex = document.getElementById('t3Sex').value;
-        const anio = document.getElementById('t3Anio').value;
-
-        const use25 = document.getElementById('t3Use25').checked;
-        const from25 = isoInputToUtcMs(document.getElementById('t3From25').value);
-        const to25 = isoInputToUtcMs(document.getElementById('t3To25').value);
-
-        const use50 = document.getElementById('t3Use50').checked;
-        const from50 = isoInputToUtcMs(document.getElementById('t3From50').value);
-        const to50 = isoInputToUtcMs(document.getElementById('t3To50').value);
-
-        const cesaAqua = document.getElementById('t3CesaAqua').checked;
-
-        const pool = poolByAmb(amb).filter(r =>
-          String(r.Genero || '').trim() === sex &&
-          (anio === 'ALL' || String(r.Anio) === anio)
-        );
-
-        const rows = pool.filter(r => {
-          const pisc = normPiscina(r.Piscina);
-          const ms = parseFechaMs(r.Fecha);
-          if (pisc === '25m' && use25) {
-            if (ms === null) return false;
-            if (from25 !== null && ms < from25) return false;
-            if (to25 !== null && ms > to25) return false;
-          }
-          if (pisc === '50m' && use50) {
-            if (ms === null) return false;
-            if (from50 !== null && ms < from50) return false;
-            if (to50 !== null && ms > to50) return false;
-          }
-          return true;
-        });
-
-        const medals = ['🥇', '🥈', '🥉'];
-        const groups = new Map();
-
-        for (const r of rows) {
-          const k = cesaAqua ? normPrueba(r.Prueba) : `${normPrueba(r.Prueba)}|${normPiscina(r.Piscina)}`;
-          if (!groups.has(k)) groups.set(k, []);
-          groups.get(k).push(r);
-        }
-
-        const cards = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es')).map(([k, list]) => {
-          const [prueba, piscLabel] = cesaAqua ? [k, '50m+25m (AQUA)'] : k.split('|');
-          const uniqueBest = bestMarkPerAthlete(list, `${k}|${sex}|${anio}|${amb}`, cesaAqua);
-          const top3 = uniqueBest
-            .sort((a, b) => cesaAqua ? (getAqua(b) - getAqua(a) || toNum(a.Cent) - toNum(b.Cent)) : (toNum(a.Cent) - toNum(b.Cent)))
-            .slice(0, 3);
-
-          return `
-            <div class="top3-card">
-              <div class="top3-head">
-                <h4>${esc(prueba)}</h4>
-                <span class="top3-pis">${esc(piscLabel)}</span>
-              </div>
-              ${top3.map((x, i) => {
-                const aq = getAqua(x);
-                const lug = getLugar(x);
-                const fec = fmtFechaDato(x.Fecha);
-                return `
-                  <div class="top3-row">
-                    <span class="top3-medal">${medals[i] || `${i + 1}.`}</span>
-                    <div>
-                      <strong>${esc(x.Nadador)}</strong>
-                      <span class="top3-club">${esc(x.Club)} · ${esc(x.Anio)} · ${esc(normPiscina(x.Piscina))}</span>
-                      <span class="top3-club">${esc(lug)}${fec ? ` · ${esc(fec)}` : ''}</span>
-                    </div>
-                    <div class="top3-mark">
-                      ${esc(x.Marca)}
-                      <span class="top3-aqua">${aq ? `${aq} ptos AQUA` : '-'}</span>
-                    </div>
-                  </div>`;
-              }).join('')}
-            </div>`;
-        });
-
-        document.getElementById('resultsCard').innerHTML = cards.length
-          ? `<div class="top3-list">${cards.join('')}</div>`
-          : '<div class="empty">Sin resultados para esos filtros.</div>';
-      } catch (e) { setStatus(e.message, true); }
-    };
-  } else if (state.view === 'radar') {
-    f.innerHTML = `
-      <div class="controls">
-        ${AMB_SELECT_HTML}
-        <label>Nadador:
-          <input id="rNad" list="dlNadadores" autocomplete="off" placeholder="Escribe o elige de la lista" style="min-width:260px" />
-        </label>
-        <datalist id="dlNadadores"></datalist>
-        <label><input type="checkbox" id="rSoloAut" /> Solo especialidades con mínima AUT superada</label>
-        <button class="primary" id="btnGo">Analizar</button>
-      </div>`;
-    populateDatalists();
-    document.getElementById('btnGo').onclick = async () => {
-      try {
-        await ensureTabs(['esp', 'cv', 'minimas', 'records']);
-        const amb = document.getElementById('selAmb').value;
-        const qRaw = document.getElementById('rNad').value.trim();
-        const q = normTxt(qRaw);
-        const umbral = Number(document.getElementById('pctUmbral').value || 10);
-        const soloAut = document.getElementById('rSoloAut').checked;
-
-        const filtered = poolByAmb(amb).filter(r => !q || normTxt(r.Nadador).includes(q));
-        const marks = bestMarkPerAthlete(filtered).slice(0, 250).map(m => {
-          const aut = evalMinima(m, 'AUT', umbral);
-          const est = evalMinima(m, 'EST', umbral);
-          const recItems = getRecordsVigentesMark(m);
-          return {
-            ...m,
-            _aut: aut,
-            _est: est,
-            _recItems: recItems,
-            _aqua: getAqua(m),
-            _lugar: getLugar(m),
-            _fec: fmtFechaDato(m.Fecha)
-          };
-        }).filter(m => !soloAut || m._aut.kind === 'ok');
-
-        const heldRecs = getRecordsOstentadosPorNadador(q);
-        const holderBanner = q
-          ? `<div class="holder-box">
-              <strong>Récords vigentes que ostenta ${esc(qRaw)}:</strong>
-              ${heldRecs.length
-                ? heldRecs.map(r => `<span class="badge rec">${esc(r.Ambito)} ${esc(r.Anio_O_Cat)} · ${esc(r.Prueba)} (${esc(r.Piscina)}) · ${esc(r.Marca_Record)}</span>`).join(' ')
-                : 'Ninguno registrado en la tabla de récords vigentes.'}
-            </div>`
-          : '';
-
-        renderExcelTable({
-          topHtml: holderBanner,
-          rows: marks,
-          columns: [
-            { key: 'nad', label: 'Nadador', val: r => `${r.Nadador} (${r.Anio})`, filterable: true, html: r => `${esc(r.Nadador)} <span style="color:#64748b">(${esc(r.Anio)})</span>` },
-            { key: 'pr', label: 'Prueba', val: r => `${r.Prueba} · ${normPiscina(r.Piscina)}`, filterable: true },
-            { key: 'marca', label: 'Marca', val: r => r.Marca, sortVal: r => toNum(r.Cent), html: r => `<strong>${esc(r.Marca)}</strong> <span style="color:#64748b">(${esc(r.Crono)})</span>` },
-            { key: 'aqua', label: 'AQUA', val: r => r._aqua || '-', sortVal: r => r._aqua, filterable: true },
-            { key: 'fec', label: 'Fecha', val: r => r._fec, filterable: true },
-            { key: 'lugar', label: 'Lugar', val: r => r._lugar, filterable: true },
-            { key: 'aut', label: 'AUT', val: r => r._aut.meta, filterable: true, filterType: 'select', filterVal: r => r._aut.kind, options: ESTADO_OPTIONS, html: r => `${r._aut.badge}<div style="font-size:11px;color:#64748b">${r._aut.meta}</div>` },
-            { key: 'est', label: 'EST', val: r => r._est.meta, filterable: true, filterType: 'select', filterVal: r => r._est.kind, options: ESTADO_OPTIONS, html: r => `${r._est.badge}<div style="font-size:11px;color:#64748b">${r._est.meta}</div>` },
-            {
-              key: 'rec',
-              label: 'Récords vigentes (AUT → EST)',
-              val: r => r._recItems.map(h => `${h.ambito} ${h.cat} ${h.rec.Nadador_O_Club} ${h.ostenta ? 'OSTENTA' : ''}`).join(' | ') || '-',
-              filterable: true,
-              html: r => r._recItems.length
-                ? r._recItems.map(h => {
-                    const diffTxt = toNum(h.rec.Cent_Record) > 0 ? ` (${fmtDiffCent(h.diffCent)})` : '';
-                    const tag = h.ostenta
-                      ? `OSTENTA ${h.ambito} ${h.cat}`
-                      : (h.superado ? `BATE ${h.ambito} ${h.cat}${diffTxt}` : `Ref ${h.ambito} ${h.cat}${diffTxt}`);
-                    return `<div><span class="badge ${h.superado ? 'rec' : ''}">${esc(tag)}</span> ${esc(h.rec.Marca_Record)} · <strong>${esc(h.rec.Nadador_O_Club)}</strong> (${esc(fmtFechaDato(h.rec.Fecha))})</div>`;
-                  }).join('')
-                : '-'
-            }
-          ]
-        });
-      } catch (e) { setStatus(e.message, true); }
-    };
-  } else if (state.view === 'aut') {
-    f.innerHTML = `
-      <div class="controls">
-        <label>Nadador:
-          <input id="aNad" list="dlNadadores" autocomplete="off" placeholder="Escribe o elige de la lista" style="min-width:260px" />
-        </label>
-        <datalist id="dlNadadores"></datalist>
-        <button class="primary" id="btnGo">Ver acceso AUT</button>
-      </div>`;
-    populateDatalists();
-    document.getElementById('btnGo').onclick = async () => {
-      try {
-        await ensureTabs(['cv', 'minimas']);
-        const q = normTxt(document.getElementById('aNad').value);
-        const umbral = Number(document.getElementById('pctUmbral').value || 10);
-        const filtered = (state.mem.cv || []).filter(r => !q || normTxt(r.Nadador).includes(q));
-        const rows = bestMarkPerAthlete(filtered).slice(0, 250).map(r => {
-          const st = evalMinima(r, 'AUT', umbral);
-          return { ...r, _st: st, _aqua: getAqua(r), _lugar: getLugar(r), _fec: fmtFechaDato(r.Fecha) };
-        });
-        renderExcelTable({
-          rows,
-          columns: [
-            { key: 'nad', label: 'Nadador', val: r => r.Nadador, filterable: true },
-            { key: 'pr', label: 'Prueba', val: r => r.Prueba, filterable: true },
-            { key: 'pis', label: 'Piscina', val: r => normPiscina(r.Piscina), filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todas' }, { value: '25m', label: '25m' }, { value: '50m', label: '50m' }] },
-            { key: 'marca', label: 'Marca', val: r => r.Marca, sortVal: r => toNum(r.Cent), html: r => `<strong>${esc(r.Marca)}</strong>` },
-            { key: 'aqua', label: 'AQUA', val: r => r._aqua || '-', sortVal: r => r._aqua, filterable: true },
-            { key: 'crono', label: 'Crono', val: r => r.Crono, filterable: true },
-            { key: 'fec', label: 'Fecha', val: r => r._fec, filterable: true },
-            { key: 'lugar', label: 'Lugar', val: r => r._lugar, filterable: true },
-            { key: 'est', label: 'Estado AUT', val: r => r._st.meta, filterable: true, filterType: 'select', filterVal: r => r._st.kind, options: ESTADO_OPTIONS, html: r => r._st.badge },
-            { key: 'ref', label: 'Referencia', val: r => r._st.meta, filterable: true }
-          ]
-        });
-      } catch (e) { setStatus(e.message, true); }
-    };
-  } else if (state.view === 'relevos') {
-    f.innerHTML = `
-      <div class="controls">
-        <label>Club:
-          <input id="relClub" list="dlClubes" autocomplete="off" value="" placeholder="Elige o escribe club" style="min-width:190px" />
-        </label>
-        <datalist id="dlClubes"></datalist>
-        <select id="relSex"><option>M</option><option>F</option></select>
-        <button class="primary" id="btnGo">Calcular relevos</button>
-      </div>`;
-    populateDatalists();
-    document.getElementById('btnGo').onclick = async () => {
-      try {
-        await ensureTabs(['clubes', 'relevos_club', 'relevos_fncv', 'relevos_rfen']);
-        const q = normTxt(document.getElementById('relClub').value);
-        const sex = document.getElementById('relSex').value;
-        const pool = (state.mem.clubes || []).filter(r =>
-          String(r.Genero || '').trim() === sex &&
-          (!q || normTxt(r.Club_Grupo).includes(q) || normTxt(r.Club_API).includes(q))
-        );
-        const defs = [
-          { nombre: '4x50 Libre', pisc: '25m', postas: ['Libre 050', 'Libre 050', 'Libre 050', 'Libre 050'] },
-          { nombre: '4x100 Libre', pisc: '25m', postas: ['Libre 100', 'Libre 100', 'Libre 100', 'Libre 100'] },
-          { nombre: '4x200 Libre', pisc: '25m', postas: ['Libre 200', 'Libre 200', 'Libre 200', 'Libre 200'] },
-          { nombre: '4x100 Estilos', pisc: '25m', postas: ['Espalda 100', 'Braza 100', 'Mariposa 100', 'Libre 100'] }
-        ];
-        const comp = [], incomp = [];
-        for (const d of defs) {
-          const usados = new Set();
-          const elegidos = [];
-          const faltan = [];
-          for (const pr of d.postas) {
-            const cand = pool
-              .filter(s => normPiscina(s.Piscina) === d.pisc && normPrueba(s.Prueba) === normPrueba(pr) && !usados.has(athleteKey(s)))
-              .sort((a, b) => toNum(a.Cent) - toNum(b.Cent))[0];
-            if (cand) { usados.add(athleteKey(cand)); elegidos.push(cand); }
-            else { faltan.push(pr); }
-          }
-          if (elegidos.length === 4) {
-            const suma = elegidos.reduce((acc, x) => acc + toNum(x.Cent), 0);
-            const cmp = compararRelevoReal(d, sex, suma);
-            comp.push(`<tr>
-              <td><strong>${esc(d.nombre)}</strong> (${d.pisc})</td>
-              <td><strong>${fmtCent(suma)}</strong></td>
-              <td><div><strong>${esc(cmp.label)}</strong></div><div style="font-size:11px;color:#64748b">${esc(cmp.detail)}</div></td>
-              <td>${elegidos.map(e => `${esc(e.Nadador)} (${esc(e.Marca)} · ${esc(getLugar(e))})`).join(' · ')}</td>
-            </tr>`);
-          } else {
-            incomp.push(`<tr><td>${esc(d.nombre)} (${d.pisc})</td><td>Faltan ${4 - elegidos.length} postas (${esc(faltan.join(', '))})</td></tr>`);
-          }
-        }
-        document.getElementById('resultsCard').innerHTML = `
-          <h3>Relevos completos (comparativa vs listados reales)</h3>
-          <div class="table-wrap"><table><thead><tr><th>Relevo</th><th>Suma</th><th>Referencia real</th><th>Alineación</th></tr></thead><tbody>${
-            comp.join('') || '<tr><td colspan="4">Ningún relevo completo con este filtro.</td></tr>'
-          }</tbody></table></div>
-          <details>
-            <summary>Relevos incompletos (${incomp.length})</summary>
-            <div class="table-wrap"><table><thead><tr><th>Relevo</th><th>Motivo</th></tr></thead><tbody>${
-              incomp.join('') || '<tr><td colspan="2">Todos completos.</td></tr>'
-            }</tbody></table></div>
-          </details>`;
-      } catch (e) { setStatus(e.message, true); }
-    };
-  } else if (state.view === 'historicos') {
-    f.innerHTML = `
-      <div class="controls">
-        ${AMB_SELECT_HTML}
-        <label>Nadador:
-          <input id="hNad" list="dlNadadores" autocomplete="off" placeholder="Escribe o elige de la lista" style="min-width:260px" />
-        </label>
-        <datalist id="dlNadadores"></datalist>
-        <button class="primary" id="btnGo">Ver evolución</button>
-      </div>`;
-    populateDatalists();
-    document.getElementById('btnGo').onclick = async () => {
-      try {
-        await ensureTabs(['esp', 'cv']);
-        const amb = document.getElementById('selAmb').value;
-        const q = normTxt(document.getElementById('hNad').value);
-        const rows = poolByAmb(amb)
-          .filter(r => !q || normTxt(r.Nadador).includes(q))
-          .map(r => ({
-            ...r,
-            _ms: parseFechaMs(r.Fecha) ?? 0,
-            _fec: fmtFechaDato(r.Fecha),
-            _lugar: getLugar(r),
-            _aqua: getAqua(r)
-          }))
-          .sort((a, b) =>
-            normPrueba(a.Prueba).localeCompare(normPrueba(b.Prueba), 'es') ||
-            normPiscina(a.Piscina).localeCompare(normPiscina(b.Piscina), 'es') ||
-            (a._ms - b._ms)
-          )
-          .slice(0, 500);
-
-        if (!rows.length) {
-          document.getElementById('resultsCard').innerHTML = '<div class="empty">Sin registros históricos para ese filtro.</div>';
-          return;
-        }
-
-        renderExcelTable({
-          rows,
-          columns: [
-            { key: 'pr', label: 'Prueba', val: r => r.Prueba, filterable: true },
-            { key: 'pis', label: 'Piscina', val: r => normPiscina(r.Piscina), filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todas' }, { value: '25m', label: '25m' }, { value: '50m', label: '50m' }] },
-            { key: 'fec', label: 'Fecha', val: r => r._fec, sortVal: r => r._ms, filterable: true },
-            { key: 'nad', label: 'Nadador', val: r => r.Nadador, filterable: true },
-            { key: 'marca', label: 'Marca', val: r => r.Marca, sortVal: r => toNum(r.Cent), html: r => `<strong>${esc(r.Marca)}</strong>` },
-            { key: 'aqua', label: 'AQUA', val: r => r._aqua || '-', sortVal: r => r._aqua, filterable: true },
-            { key: 'crono', label: 'Crono', val: r => r.Crono, filterable: true },
-            { key: 'lugar', label: 'Lugar', val: r => r._lugar, filterable: true }
-          ]
-        });
-      } catch (e) { setStatus(e.message, true); }
-    };
-  }
-}
-
-document.querySelectorAll('#tabs button').forEach(btn => {
-  btn.onclick = () => {
-    document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    state.view = btn.dataset.view;
-    renderFilters();
-    document.getElementById('resultsCard').innerHTML = '<div class="empty">Pulsa el botón de búsqueda para consultar.</div>';
-  };
-});
-
-const btnClearCache = document.getElementById('btnClearCache');
-if (btnClearCache) {
-  btnClearCache.onclick = () => {
-    state.mem = {};
     try {
-      Object.keys(localStorage)
-        .filter(k => k.startsWith(CACHE_PREFIX))
-        .forEach(k => localStorage.removeItem(k));
-    } catch {}
-    setStatus('Caché local limpiada.');
-  };
-}
+      const [meta, minimas, records, aut, relevos, historicos] = await Promise.all([
+        fetchJson(DATA_FILES.meta).catch(() => null),
+        fetchJson(DATA_FILES.minimas).catch(() => []),
+        fetchJson(DATA_FILES.records).catch(() => []),
+        fetchJson(DATA_FILES.aut).catch(() => []),
+        fetchJson(DATA_FILES.relevos).catch(() => []),
+        fetchJson(DATA_FILES.historicos).catch(() => [])
+      ]);
 
-renderFilters();
-loadTab('meta').then(renderMetaBar).catch(() => {});
-preloadForFilters();
+      state.meta = meta;
+      state.minimas = Array.isArray(minimas) ? minimas : (minimas.rows || []);
+      state.records = Array.isArray(records) ? records : (records.rows || []);
+      state.aut = Array.isArray(aut) ? aut : (aut.rows || []);
+      state.relevos = Array.isArray(relevos) ? relevos : (relevos.rows || []);
+      state.historicos = Array.isArray(historicos) ? historicos : (historicos.rows || []);
+
+      if (meta?.actualizacion && $('metaBar')) {
+        $('metaBar').textContent = `Última actualización RFEN: ${meta.actualizacion} · Proximidad fija: ${PCT_UMBRAL_FIJO}%`;
+      }
+
+      renderFilters();
+      setStatus('Datos cargados.');
+    } catch (err) {
+      setStatus(`Error al cargar datos: ${err.message}`);
+    }
+  }
+
+  init();
+})();
