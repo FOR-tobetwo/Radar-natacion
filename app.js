@@ -606,6 +606,10 @@ function renderExcelTable({ columns, rows, topHtml = '' }) {
           const kvHtml = kvKeys
             .map(k => pick(k))
             .filter(Boolean)
+            .filter(c => {
+              const rawTxt = String(c.val(r) ?? '').trim();
+              return rawTxt !== '' && rawTxt !== '-';
+            })
             .slice(0, 6)
             .map(c => `<div class="m-kv"><span>${esc(c.label.replace(/\n/g, ' '))}:</span> <strong>${renderCell(c, r)}</strong></div>`)
             .join('');

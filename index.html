@@ -449,54 +449,75 @@
       gap: 4px;
     }
 
-    html.force-desktop { min-width: 1380px; }
-    html.force-desktop body { min-width: 1380px; }
+    html.force-desktop { width: 1380px; min-width: 1380px; }
+    html.force-desktop body { width: 1380px; min-width: 1380px; overflow-x: auto; }
     html.force-desktop .view-mode-bar { display: flex !important; }
 
     @media (max-width: 780px) {
       html:not(.force-desktop) .view-mode-bar { display: flex; }
-      html:not(.force-desktop) header.topbar { padding: 12px 14px; }
+      html:not(.force-desktop) header.topbar { padding: 12px 12px; width: 100%; }
       html:not(.force-desktop) header.topbar h1 { font-size: 18px; }
       html:not(.force-desktop) .topbar-inner {
         display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
+        flex-direction: column;
+        align-items: stretch;
         gap: 10px;
+        width: 100%;
       }
       html:not(.force-desktop) .logos-group-center {
-        order: 3;
         width: 100%;
-        justify-content: center;
+        justify-content: flex-start;
         gap: 8px;
       }
       html:not(.force-desktop) .logo-pill { padding: 6px 10px; }
-      html:not(.force-desktop) .logo-pill img { height: 32px; max-width: 125px; }
-      html:not(.force-desktop) .logo-pill.sponsor { margin-left: 0; padding: 6px 12px; }
-      html:not(.force-desktop) .logo-pill.sponsor img { height: 34px; max-width: 140px; }
-      html:not(.force-desktop) .sub-banner { min-height: 70px; padding: 6px 10px; }
-      html:not(.force-desktop) .sub-banner img { max-height: 78px; }
+      html:not(.force-desktop) .logo-pill img { height: 30px; max-width: 120px; }
+      html:not(.force-desktop) .logo-pill.sponsor {
+        margin-left: 0;
+        padding: 6px 12px;
+        justify-content: flex-start;
+        width: fit-content;
+      }
+      html:not(.force-desktop) .logo-pill.sponsor img { height: 32px; max-width: 140px; }
+      html:not(.force-desktop) .sub-banner { min-height: 64px; padding: 6px 8px; width: 100%; }
+      html:not(.force-desktop) .sub-banner img { max-height: 76px; width: auto; max-width: 100%; }
+      html:not(.force-desktop) .wrap { padding: 0 10px 24px; width: 100%; }
+      html:not(.force-desktop) .card { padding: 12px; width: 100%; }
 
       html:not(.force-desktop) .tabs {
         flex-wrap: nowrap;
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;
-        padding-bottom: 4px;
+        padding-bottom: 6px;
       }
       html:not(.force-desktop) .tabs button { flex: 0 0 auto; white-space: nowrap; }
 
-      html:not(.force-desktop) .controls { flex-direction: column; align-items: stretch; }
-      html:not(.force-desktop) .controls label { width: 100%; justify-content: space-between; }
+      html:not(.force-desktop) .controls { flex-direction: column; align-items: stretch; gap: 8px; }
+      html:not(.force-desktop) .controls label {
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 4px;
+      }
+      html:not(.force-desktop) .controls label:has(input[type="checkbox"]) {
+        flex-direction: row;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 8px;
+      }
+      html:not(.force-desktop) .controls input[type="checkbox"] { width: auto; flex: 0 0 auto; }
       html:not(.force-desktop) .controls input,
       html:not(.force-desktop) .controls select,
       html:not(.force-desktop) .controls button { width: 100%; min-width: 0 !important; }
 
       html:not(.force-desktop) .top3-list { grid-template-columns: 1fr; }
+      html:not(.force-desktop) .m-card-grid { grid-template-columns: 1fr; }
       html:not(.force-desktop) .table-wrap { -webkit-overflow-scrolling: touch; }
       html:not(.force-desktop) th,
       html:not(.force-desktop) td { padding: 6px 8px; font-size: 12px; }
 
       html:not(.force-desktop):not(.force-table) .table-wrap { display: none; }
       html:not(.force-desktop):not(.force-table) .mobile-cards { display: grid; }
+      html:not(.force-desktop) footer.site-footer { width: 100%; padding: 8px 12px; }
     }
 
     footer.site-footer {
