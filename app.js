@@ -51,10 +51,24 @@
       .trim();
   }
 
-  function collectUniqueClubs(rows) {
+  function pickField(row, keys, fallback = '') {
+    if (!row) return fallback;
+    for (const k of keys) {
+      if (row[k] !== undefined && row[k] !== null && String(row[k]).trim() !== '') {
+        return row[k];
+      }
+      const lower = k.toLowerCase();
+      if (row[lower] !== undefined && row[lower] !== null && String(row[lower]).trim() !== '') {
+        return row[lower];
+      }
+    }
+    return fallback;
+  }
+
+  function collectUniqueValues(rows, keys) {
     const map = new Map();
     for (const r of rows || []) {
-      const raw = String(r?.club ?? '').trim();
+      const raw = String(pickField(r, keys, '')).trim();
       if (!raw) continue;
       const key = normalizeText(raw);
       if (!map.has(key)) map.set(key, raw);
@@ -64,15 +78,15 @@
       .map(([key, label]) => ({ key, label }));
   }
 
-  function populateClubSelect(selectEl, clubs, currentValue = '') {
+  function populateSelect(selectEl, items, defaultLabel, currentValue = '') {
     if (!selectEl) return;
     const prev = currentValue || selectEl.value || '';
     const options = [
-      '<option value="">Todos los clubes</option>',
-      ...clubs.map((c) => `<option value="${escapeHtml(c.key)}">${escapeHtml(c.label)}</option>`)
+      `<option value="">${escapeHtml(defaultLabel)}</option>`,
+      ...items.map((c) => `<option value="${escapeHtml(c.key)}">${escapeHtml(c.label)}</option>`)
     ];
     selectEl.innerHTML = options.join('');
-    if (prev && clubs.some((c) => c.key === prev)) {
+    if (prev && items.some((c) => c.key === prev)) {
       selectEl.value = prev;
     }
   }
@@ -110,18 +124,18 @@
   }
 
   function formatRecordTitle(rec) {
-    const rawTipo = String(rec.tipo || rec.ambito || rec.categoria || '').toUpperCase();
+    const rawTipo = String(pickField(rec, ['Tipo', 'Ambito', 'Categoria'], '')).toUpperCase();
     let ambitoTexto = 'Récord';
     if (rawTipo.includes('AUT')) ambitoTexto = 'Récord Autonómico';
     else if (rawTipo.includes('ESP') || rawTipo.includes('EST') || rawTipo.includes('NAC')) ambitoTexto = 'Récord Nacional';
 
-    const edad = rec.edad || rec.ano_edad || rec.categoria_edad || '';
-    const piscina = rec.piscina || rec.pis || '';
-    const prueba = rec.prueba || rec.evento || '';
+    const edad = pickField(rec, ['Edad', 'Anio', 'Ano', 'Categoria_Edad'], '');
+    const piscina = pickField(rec, ['Piscina', 'Pis'], '');
+    const prueba = pickField(rec, ['Prueba', 'Evento'], '');
 
     const parts = [ambitoTexto];
     if (edad) parts.push(`${edad} años`);
-    if (piscina) parts.push(`piscina ${piscina}m`);
+    if (piscina) parts.push(`piscina ${String(piscina).replace(/m$/i, '')}m`);
     if (prueba) parts.push(prueba);
     return parts.join(' ');
   }
@@ -161,12 +175,12 @@
 
   async function loadAllTopRows(ambito) {
     const [r50, r25] = await Promise.all([
-      loadTopFile(ambito, '50'),
-      loadTopFile(ambito, '25')
+      loadTopFile(ambito, '50').catch(() => []),
+      loadTopFile(ambito, '25').catch(() => [])
     ]);
     return [
-      ...r50.map((r) => ({ ...r, piscina: r.piscina || '50' })),
-      ...r25.map((r) => ({ ...r, piscina: r.piscina || '25' }))
+      ...r50.map((r) => ({ ...r, Piscina: pickField(r, ['Piscina'], '50') })),
+      ...r25.map((r) => ({ ...r, Piscina: pickField(r, ['Piscina'], '25') }))
     ];
   }
 
@@ -174,7 +188,7 @@
     const target = normalizeText(nombre);
     if (!target) return [];
     return state.records.filter((r) => {
-      const holder = normalizeText(r.nadador || r.nombre || r.titular || '');
+      const holder = normalizeText(pickField(r, ['Nadador', 'Nombre', 'Titular'], ''));
       return holder && (holder === target || holder.includes(target) || target.includes(holder));
     });
   }
@@ -280,29 +294,48 @@
     draw();
   }
 
-  async function syncNadadorClubOptions() {
+  async function syncNadadorOptions() {
     const ambito = $('fAmbito')?.value || 'CV';
     const selClub = $('fClubNadador');
+    const dl = $('nadadoresList');
     if (!selClub) return;
+
     try {
       const rows = await loadAllTopRows(ambito);
-      const clubs = collectUniqueClubs(rows);
-      populateClubSelect(selClub, clubs);
-      const pool = selClub.value
-        ? rows.filter((r) => normalizeText(r.club) === selClub.value)
+      const clubs = collectUniqueValues(rows, ['Club']);
+      populateSelect(selClub, clubs, 'Todos los clubes');
+
+      const clubKey = selClub.value || '';
+      const pool = clubKey
+        ? rows.filter((r) => normalizeText(pickField(r, ['Club'], '')) === clubKey)
         : rows;
-      const swimmers = [...new Set(pool.map((r) => String(r.nadador || r.nombre || '').trim()).filter(Boolean))]
+
+      const swimmers = [...new Set(pool.map((r) => String(pickField(r, ['Nadador', 'Nombre'], '')).trim()).filter(Boolean))]
         .sort((a, b) => a.localeCompare(b, 'es'));
-      const dl = $('nadadoresList');
+
       if (dl) {
         dl.innerHTML = swimmers.map((s) => `<option value="${escapeHtml(s)}"></option>`).join('');
       }
     } catch {
-      // Si falla la carga previa, no bloquea el filtro
+      // No bloquear el renderizado si falla la red
     }
   }
 
-  function renderFilters() {
+  async function syncTopXPruebas() {
+    const ambito = $('fAmbitoTop')?.value || 'CV';
+    const piscina = $('fPisTop')?.value || '50';
+    const selPrueba = $('fPruebaTop');
+    if (!selPrueba) return;
+    try {
+      const rows = await loadTopFile(ambito, piscina);
+      const pruebas = collectUniqueValues(rows, ['Prueba']);
+      populateSelect(selPrueba, pruebas, 'Todas las pruebas');
+    } catch {
+      // No bloquear
+    }
+  }
+
+  async function renderFilters() {
     const fc = $('filtersCard');
     state.tableData.filters = {};
     state.tableData.sortKey = null;
@@ -329,15 +362,16 @@
       `;
       $('fAmbito').addEventListener('change', async () => {
         if ($('fClubNadador')) $('fClubNadador').value = '';
-        await syncNadadorClubOptions();
+        await syncNadadorOptions();
       });
       $('fClubNadador').addEventListener('change', async () => {
         if ($('fNadador')) $('fNadador').value = '';
-        await syncNadadorClubOptions();
+        await syncNadadorOptions();
         runNadador();
       });
       $('btnBuscar').addEventListener('click', () => runNadador());
-      syncNadadorClubOptions();
+      await syncNadadorOptions();
+      setStatus('Datos cargados.');
     } else if (state.view === 'aut') {
       fc.innerHTML = `
         <div class="controls">
@@ -347,10 +381,22 @@
           <label>Sexo:
             <select id="fSexo"><option value="">Todos</option><option value="M">M</option><option value="F">F</option></select>
           </label>
+          <label>Club:
+            <select id="fClubAut" style="min-width:190px;"><option value="">Todos los clubes</option></select>
+          </label>
+          <label>Prueba:
+            <select id="fPruebaAut" style="min-width:160px;"><option value="">Todas las pruebas</option></select>
+          </label>
+          <label>Buscar:
+            <input id="fTextoAut" type="text" placeholder="Nadador o club" />
+          </label>
           <button type="button" class="primary" id="btnBuscar">Consultar</button>
         </div>
       `;
+      populateSelect($('fClubAut'), collectUniqueValues(state.aut, ['Club']), 'Todos los clubes');
+      populateSelect($('fPruebaAut'), collectUniqueValues(state.aut, ['Prueba']), 'Todas las pruebas');
       $('btnBuscar').addEventListener('click', runAut);
+      setStatus('Datos cargados.');
     } else if (state.view === 'radar') {
       fc.innerHTML = `
         <div class="controls">
@@ -363,9 +409,10 @@
             </select>
           </label>
           <label>Club:
-            <select id="fClubRec" style="min-width:190px;">
-              <option value="">Todos los clubes</option>
-            </select>
+            <select id="fClubRec" style="min-width:190px;"><option value="">Todos los clubes</option></select>
+          </label>
+          <label>Prueba:
+            <select id="fPruebaRec" style="min-width:160px;"><option value="">Todas las pruebas</option></select>
           </label>
           <label>Piscina:
             <select id="fPisRec"><option value="">Todas</option><option value="50">50m</option><option value="25">25m</option></select>
@@ -376,43 +423,79 @@
           <button type="button" class="primary" id="btnBuscar">Filtrar</button>
         </div>
       `;
-      populateClubSelect($('fClubRec'), collectUniqueClubs(state.records));
+      populateSelect($('fClubRec'), collectUniqueValues(state.records, ['Club']), 'Todos los clubes');
+      populateSelect($('fPruebaRec'), collectUniqueValues(state.records, ['Prueba']), 'Todas las pruebas');
       $('btnBuscar').addEventListener('click', runRadar);
+      setStatus('Datos cargados.');
     } else if (state.view === 'topx') {
       fc.innerHTML = `
         <div class="controls">
           <select id="fAmbitoTop"><option value="CV">CV</option><option value="ESP">ESP</option></select>
           <select id="fPisTop"><option value="50">50m</option><option value="25">25m</option></select>
+          <label>Prueba:
+            <select id="fPruebaTop" style="min-width:160px;"><option value="">Todas las pruebas</option></select>
+          </label>
           <label>Límite: <input id="fLimit" type="number" value="25" min="1" max="60" style="width:72px;" /></label>
           <button type="button" class="primary" id="btnBuscar">Cargar TOP</button>
         </div>
       `;
+      $('fAmbitoTop').addEventListener('change', syncTopXPruebas);
+      $('fPisTop').addEventListener('change', syncTopXPruebas);
       $('btnBuscar').addEventListener('click', runTopX);
+      await syncTopXPruebas();
+      setStatus('Datos cargados.');
     } else if (state.view === 'top3') {
       fc.innerHTML = `
         <div class="controls">
-          <select id="fAmbitoCesa"><option value="CV">CV</option><option value="ESP">ESP</option></select>
-          <label><input id="fCesa" type="checkbox" checked /> Filtro CESA (50m: 01/07–31/12/2026 · 25m: 01/10–31/12/2026)</label>
-          <button type="button" class="primary" id="btnBuscar">Calcular TOP 3</button>
+          <select id="fAmbitoTop3"><option value="CV">CV</option><option value="ESP">ESP</option></select>
+          <label>Prueba:
+            <select id="fPruebaTop3" style="min-width:170px;"><option value="">Todas las pruebas</option></select>
+          </label>
+          <button type="button" class="primary" id="btnBuscar">Actualizar TOP 3</button>
         </div>
       `;
-      $('btnBuscar').addEventListener('click', runTop3);
+      $('fAmbitoTop3').addEventListener('change', () => runTop3(true));
+      $('fPruebaTop3').addEventListener('change', () => runTop3(false));
+      $('btnBuscar').addEventListener('click', () => runTop3(true));
+      await runTop3(true);
     } else if (state.view === 'relevos') {
       fc.innerHTML = `
         <div class="controls">
-          <label>Club: <input id="fClub" type="text" placeholder="Nombre del club" /></label>
+          <label>Club:
+            <select id="fClubSelectRel" style="min-width:190px;"><option value="">Todos los clubes</option></select>
+          </label>
+          <label>Buscar club: <input id="fClub" type="text" placeholder="Nombre del club" /></label>
+          <label>Prueba:
+            <select id="fPruebaRel" style="min-width:160px;"><option value="">Todas las pruebas</option></select>
+          </label>
           <button type="button" class="primary" id="btnBuscar">Buscar relevos</button>
         </div>
       `;
+      populateSelect($('fClubSelectRel'), collectUniqueValues(state.relevos, ['Club']), 'Todos los clubes');
+      populateSelect($('fPruebaRel'), collectUniqueValues(state.relevos, ['Prueba']), 'Todas las pruebas');
       $('btnBuscar').addEventListener('click', runRelevos);
+      setStatus('Datos cargados.');
     } else if (state.view === 'historicos') {
       fc.innerHTML = `
         <div class="controls">
-          <label>Nadador: <input id="fHistNadador" type="text" placeholder="Nombre del nadador" /></label>
+          <label>Club:
+            <select id="fClubHist" style="min-width:190px;"><option value="">Todos los clubes</option></select>
+          </label>
+          <label>Nadador:
+            <input id="fHistNadador" type="text" list="histNadadoresList" placeholder="Escribe o elige nadador" style="min-width:220px;" />
+            <datalist id="histNadadoresList"></datalist>
+          </label>
           <button type="button" class="primary" id="btnBuscar">Ver históricos</button>
         </div>
       `;
+      const histSwimmers = collectUniqueValues(state.historicos, ['Nadador', 'Nombre']);
+      const dlHist = $('histNadadoresList');
+      if (dlHist) {
+        dlHist.innerHTML = histSwimmers.map((s) => `<option value="${escapeHtml(s.label)}"></option>`).join('');
+      }
+      populateSelect($('fClubHist'), collectUniqueValues(state.historicos, ['Club']), 'Todos los clubes');
       $('btnBuscar').addEventListener('click', runHistoricos);
+      setStatus('Datos cargados.');
     }
   }
 
@@ -424,17 +507,15 @@
     const soloAut = Boolean($('fSoloAut')?.checked);
 
     const allRows = await loadAllTopRows(ambito);
-    const clubs = collectUniqueClubs(allRows);
+    const clubs = collectUniqueValues(allRows, ['Club']);
     const clubLabel = clubs.find((c) => c.key === clubKey)?.label || clubKey;
 
     const clubRows = clubKey
-      ? allRows.filter((r) => normalizeText(r.club) === clubKey)
+      ? allRows.filter((r) => normalizeText(pickField(r, ['Club'], '')) === clubKey)
       : allRows;
 
     const swimmers = [...new Set(
-      clubRows
-        .map((r) => String(r.nadador || r.nombre || '').trim())
-        .filter(Boolean)
+      clubRows.map((r) => String(pickField(r, ['Nadador', 'Nombre'], '')).trim()).filter(Boolean)
     )].sort((a, b) => a.localeCompare(b, 'es'));
 
     const dl = $('nadadoresList');
@@ -466,8 +547,8 @@
                ? `<ul>${recs
                    .map((r) => {
                      const titulo = formatRecordTitle(r);
-                     const marca = r.marca || r.tiempo || '';
-                     const fecha = formatRecordDate(r.fecha || '');
+                     const marca = pickField(r, ['Marca', 'Tiempo'], '');
+                     const fecha = formatRecordDate(pickField(r, ['Fecha'], ''));
                      return `<li><strong>${escapeHtml(titulo)}</strong>${marca ? ` · ${escapeHtml(marca)}` : ''}${fecha ? ` (${escapeHtml(fecha)})` : ''}</li>`;
                    })
                    .join('')}</ul>`
@@ -478,12 +559,22 @@
 
     const matches = clubRows.filter((r) => {
       if (!nombreInput) return true;
-      return normalizeText(r.nadador || r.nombre || '').includes(normalizeText(nombreInput));
+      return normalizeText(pickField(r, ['Nadador', 'Nombre'], '')).includes(normalizeText(nombreInput));
     });
 
     const filtered = soloAut
-      ? matches.filter((r) => Boolean(r.minima_aut || r.aut_superada))
+      ? matches.filter((r) => Boolean(r.minima_aut || r.aut_superada || r.Minima_AUT))
       : matches;
+
+    const normalizedRows = filtered.map((r) => ({
+      nadador: pickField(r, ['Nadador', 'Nombre'], ''),
+      prueba: pickField(r, ['Prueba'], ''),
+      piscina: pickField(r, ['Piscina'], ''),
+      marca: pickField(r, ['Marca'], ''),
+      aqua: Number(pickField(r, ['AQUA'], 0)) || 0,
+      club: pickField(r, ['Club'], ''),
+      fecha: formatRecordDate(pickField(r, ['Fecha'], ''))
+    }));
 
     const rc = $('resultsCard');
     rc.innerHTML = clubRosterHtml + holderHtml + '<div id="nadadorTable"></div>';
@@ -504,9 +595,9 @@
         { key: 'marca', label: 'Marca', sortValue: (r) => parseMarcaToSeg(r.marca) ?? 999999 },
         { key: 'aqua', label: 'AQUA', sortValue: (r) => Number(r.aqua || 0) },
         { key: 'club', label: 'Club' },
-        { key: 'fecha', label: 'Fecha', render: (r) => escapeHtml(formatRecordDate(r.fecha)) }
+        { key: 'fecha', label: 'Fecha' }
       ],
-      filtered,
+      normalizedRows,
       'aqua'
     );
     setStatus('Datos cargados.');
@@ -516,11 +607,34 @@
     setStatus('Accediendo a información...');
     const ano = $('fAno')?.value || '';
     const sexo = $('fSexo')?.value || '';
-    const rows = state.aut.filter((r) => {
-      if (ano && String(r.ano || r.year || '') !== ano) return false;
-      if (sexo && String(r.sexo || '').toUpperCase() !== sexo) return false;
-      return true;
-    });
+    const clubKey = ($('fClubAut')?.value || '').trim();
+    const pruebaKey = ($('fPruebaAut')?.value || '').trim();
+    const txt = normalizeText($('fTextoAut')?.value || '');
+
+    const rows = state.aut
+      .filter((r) => {
+        const rAno = String(pickField(r, ['Anio', 'Ano', 'Year'], ''));
+        const rSexo = String(pickField(r, ['Genero', 'Sexo'], '')).toUpperCase();
+        const rClub = normalizeText(pickField(r, ['Club'], ''));
+        const rPrueba = normalizeText(pickField(r, ['Prueba'], ''));
+        const rNadador = normalizeText(pickField(r, ['Nadador', 'Nombre'], ''));
+
+        if (ano && rAno !== ano) return false;
+        if (sexo && rSexo !== sexo) return false;
+        if (clubKey && rClub !== clubKey) return false;
+        if (pruebaKey && rPrueba !== pruebaKey) return false;
+        if (txt && !`${rNadador} ${rClub} ${rPrueba}`.includes(txt)) return false;
+        return true;
+      })
+      .map((r) => ({
+        nadador: pickField(r, ['Nadador', 'Nombre'], ''),
+        ano: pickField(r, ['Anio', 'Ano', 'Year'], ''),
+        sexo: pickField(r, ['Genero', 'Sexo'], ''),
+        club: pickField(r, ['Club'], ''),
+        prueba: pickField(r, ['Prueba'], ''),
+        marca: pickField(r, ['Marca'], ''),
+        estado: pickField(r, ['Estado'], '')
+      }));
 
     renderSortableTable(
       $('resultsCard'),
@@ -542,24 +656,39 @@
     setStatus('Accediendo a información...');
     const ambFilter = ($('fAmbitoRec')?.value || '').trim().toUpperCase();
     const clubKey = ($('fClubRec')?.value || '').trim();
+    const pruebaKey = ($('fPruebaRec')?.value || '').trim();
     const pisFilter = ($('fPisRec')?.value || '').trim();
     const txtFilter = normalizeText($('fTextoRec')?.value || '');
 
-    const rows = state.records.filter((r) => {
-      const normAmb = normalizeAmbitoLabel(r.tipo || r.ambito || '').toUpperCase();
-      if (ambFilter === 'AUT' && !normAmb.startsWith('AUTON')) return false;
-      if (ambFilter === 'EST' && !normAmb.startsWith('NAC')) return false;
-      if (ambFilter === 'AUT->ESP' && normAmb !== 'AUT->ESP') return false;
-      if (clubKey && normalizeText(r.club || '') !== clubKey) return false;
-      if (pisFilter && String(r.piscina || '') !== pisFilter) return false;
-      if (txtFilter) {
-        const blob = normalizeText(
-          `${r.nadador || ''} ${r.club || ''} ${r.prueba || ''} ${r.tipo || ''} ${r.ambito || ''}`
-        );
-        if (!blob.includes(txtFilter)) return false;
-      }
-      return true;
-    });
+    const rows = state.records
+      .filter((r) => {
+        const rawAmb = pickField(r, ['Tipo', 'Ambito'], '');
+        const normAmb = normalizeAmbitoLabel(rawAmb).toUpperCase();
+        const rClub = normalizeText(pickField(r, ['Club'], ''));
+        const rPrueba = normalizeText(pickField(r, ['Prueba'], ''));
+        const rPis = String(pickField(r, ['Piscina'], '')).replace(/m$/i, '');
+
+        if (ambFilter === 'AUT' && !normAmb.startsWith('AUTON')) return false;
+        if (ambFilter === 'EST' && !normAmb.startsWith('NAC')) return false;
+        if (ambFilter === 'AUT->ESP' && normAmb !== 'AUT->ESP') return false;
+        if (clubKey && rClub !== clubKey) return false;
+        if (pruebaKey && rPrueba !== pruebaKey) return false;
+        if (pisFilter && rPis !== pisFilter) return false;
+        if (txtFilter) {
+          const blob = normalizeText(`${pickField(r, ['Nadador'], '')} ${rClub} ${rPrueba} ${rawAmb}`);
+          if (!blob.includes(txtFilter)) return false;
+        }
+        return true;
+      })
+      .map((r) => ({
+        nadador: pickField(r, ['Nadador', 'Nombre'], ''),
+        club: pickField(r, ['Club'], ''),
+        prueba: pickField(r, ['Prueba'], ''),
+        piscina: pickField(r, ['Piscina'], ''),
+        marca: pickField(r, ['Marca'], ''),
+        ambito: normalizeAmbitoLabel(pickField(r, ['Tipo', 'Ambito'], '')),
+        fecha: formatRecordDate(pickField(r, ['Fecha'], ''))
+      }));
 
     renderSortableTable(
       $('resultsCard'),
@@ -569,18 +698,8 @@
         { key: 'prueba', label: 'Prueba' },
         { key: 'piscina', label: 'Piscina' },
         { key: 'marca', label: 'Marca' },
-        {
-          key: 'ambito',
-          label: 'Ámbito',
-          filterValue: (r) => normalizeAmbitoLabel(r.tipo || r.ambito || ''),
-          render: (r) => escapeHtml(normalizeAmbitoLabel(r.tipo || r.ambito || ''))
-        },
-        {
-          key: 'fecha',
-          label: 'Fecha',
-          filterValue: (r) => formatRecordDate(r.fecha || ''),
-          render: (r) => escapeHtml(formatRecordDate(r.fecha || ''))
-        }
+        { key: 'ambito', label: 'Ámbito' },
+        { key: 'fecha', label: 'Fecha' }
       ],
       rows
     );
@@ -591,8 +710,21 @@
     setStatus('Accediendo a información...');
     const ambito = $('fAmbitoTop')?.value || 'CV';
     const piscina = $('fPisTop')?.value || '50';
+    const pruebaKey = ($('fPruebaTop')?.value || '').trim();
     const limit = Math.min(60, Math.max(1, Number($('fLimit')?.value || 25)));
-    const rows = (await loadTopFile(ambito, piscina)).slice(0, limit);
+
+    const rawRows = await loadTopFile(ambito, piscina);
+    const filtered = rawRows
+      .filter((r) => !pruebaKey || normalizeText(pickField(r, ['Prueba'], '')) === pruebaKey)
+      .slice(0, limit)
+      .map((r) => ({
+        nadador: pickField(r, ['Nadador', 'Nombre'], ''),
+        club: pickField(r, ['Club'], ''),
+        prueba: pickField(r, ['Prueba'], ''),
+        marca: pickField(r, ['Marca'], ''),
+        aqua: Number(pickField(r, ['AQUA'], 0)) || 0,
+        fecha: formatRecordDate(pickField(r, ['Fecha'], ''))
+      }));
 
     renderSortableTable(
       $('resultsCard'),
@@ -601,78 +733,69 @@
         { key: 'club', label: 'Club' },
         { key: 'prueba', label: 'Prueba' },
         { key: 'marca', label: 'Marca' },
-        { key: 'aqua', label: 'AQUA' },
-        { key: 'fecha', label: 'Fecha', render: (r) => escapeHtml(formatRecordDate(r.fecha)) }
+        { key: 'aqua', label: 'AQUA', sortValue: (r) => Number(r.aqua || 0) },
+        { key: 'fecha', label: 'Fecha' }
       ],
-      rows
+      filtered
     );
     setStatus('Datos cargados.');
   }
 
-  function inRange(dateStr, startStr, endStr) {
-    const s = String(dateStr || '').trim();
-    let d = null;
-    let m = s.match(/^(\d{2})[\/\-](\d{2})[\/\-](\d{4})$/);
-    if (m) d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
-    else {
-      m = s.match(/^(\d{4})[\/\-](\d{2})[\/\-](\d{2})/);
-      if (m) d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-    }
-    if (!d || Number.isNaN(d.getTime())) return false;
-    const start = new Date(startStr);
-    const end = new Date(endStr);
-    return d >= start && d <= end;
-  }
-
-  async function runTop3() {
+  async function runTop3(refreshPruebas = false) {
     setStatus('Accediendo a información...');
-    const ambito = $('fAmbitoCesa')?.value || 'CV';
-    const cesa = Boolean($('fCesa')?.checked);
+    const ambito = $('fAmbitoTop3')?.value || 'CV';
+    const pruebaKey = ($('fPruebaTop3')?.value || '').trim();
 
-    const rows50 = (await loadTopFile(ambito, '50')).filter((r) =>
-      cesa ? inRange(r.fecha, '2026-07-01', '2026-12-31') : true
-    );
-    const rows25 = (await loadTopFile(ambito, '25')).filter((r) =>
-      cesa ? inRange(r.fecha, '2026-10-01', '2026-12-31') : true
-    );
+    const combined = await loadAllTopRows(ambito);
 
-    const combined = [
-      ...rows50.map((r) => ({ ...r, piscina: '50' })),
-      ...rows25.map((r) => ({ ...r, piscina: '25' }))
-    ];
+    if (refreshPruebas && $('fPruebaTop3')) {
+      const pruebas = collectUniqueValues(combined, ['Prueba']);
+      populateSelect($('fPruebaTop3'), pruebas, 'Todas las pruebas', pruebaKey);
+    }
+
+    const activePrueba = ($('fPruebaTop3')?.value || '').trim();
+    const rows = combined.filter((r) =>
+      !activePrueba || normalizeText(pickField(r, ['Prueba'], '')) === activePrueba
+    );
 
     const groups = new Map();
-    for (const r of combined) {
-      const key = `${r.prueba || 'Prueba'} · ${r.piscina}m`;
+    for (const r of rows) {
+      const prueba = String(pickField(r, ['Prueba'], 'Prueba')).trim();
+      const pis = String(pickField(r, ['Piscina'], '')).replace(/m$/i, '');
+      const key = `${prueba}${pis ? ` · ${pis}m` : ''}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(r);
     }
 
     const cards = [...groups.entries()].map(([key, list]) => {
       const top3 = [...list]
-        .sort((a, b) => Number(b.aqua || 0) - Number(a.aqua || 0))
+        .sort((a, b) => (Number(pickField(b, ['AQUA'], 0)) || 0) - (Number(pickField(a, ['AQUA'], 0)) || 0))
         .slice(0, 3);
       return `
         <div class="top3-card">
           <div class="top3-head">
             <h4>${escapeHtml(key)}</h4>
-            <span class="top3-pis">${cesa ? 'CESA' : 'TOP 3'}</span>
+            <span class="top3-pis">TOP 3 · AQUA</span>
           </div>
           ${top3
-            .map(
-              (item, i) => `
-              <div class="top3-row">
-                <span class="top3-medal">#${i + 1}</span>
-                <div>
-                  <strong>${escapeHtml(item.nadador || '')}</strong>
-                  <span class="top3-club">${escapeHtml(item.club || '')}</span>
-                </div>
-                <div class="top3-mark">
-                  ${escapeHtml(item.marca || '')}
-                  <span class="top3-aqua">${escapeHtml(item.aqua || 0)} AQUA</span>
-                </div>
-              </div>`
-            )
+            .map((item, i) => {
+              const nadador = pickField(item, ['Nadador', 'Nombre'], '');
+              const club = pickField(item, ['Club'], '');
+              const marca = pickField(item, ['Marca'], '');
+              const aqua = Number(pickField(item, ['AQUA'], 0)) || 0;
+              return `
+                <div class="top3-row">
+                  <span class="top3-medal">#${i + 1}</span>
+                  <div>
+                    <strong>${escapeHtml(nadador)}</strong>
+                    <span class="top3-club">${escapeHtml(club)}</span>
+                  </div>
+                  <div class="top3-mark">
+                    ${escapeHtml(marca)}
+                    <span class="top3-aqua">${escapeHtml(aqua)} AQUA</span>
+                  </div>
+                </div>`;
+            })
             .join('')}
         </div>
       `;
@@ -680,16 +803,35 @@
 
     $('resultsCard').innerHTML = cards.length
       ? `<div class="top3-list">${cards.join('')}</div>`
-      : '<div class="empty">No hay marcas en el rango seleccionado.</div>';
+      : '<div class="empty">No hay marcas disponibles.</div>';
     setStatus('Datos cargados.');
   }
 
   function runRelevos() {
     setStatus('Accediendo a información...');
-    const club = normalizeText($('fClub')?.value || '');
-    const rows = state.relevos.filter((r) =>
-      club ? normalizeText(r.club || '').includes(club) : true
-    );
+    const clubSelectKey = ($('fClubSelectRel')?.value || '').trim();
+    const clubText = normalizeText($('fClub')?.value || '');
+    const pruebaKey = ($('fPruebaRel')?.value || '').trim();
+
+    const rows = state.relevos
+      .filter((r) => {
+        const rClubRaw = String(pickField(r, ['Club'], ''));
+        const rClubNorm = normalizeText(rClubRaw);
+        const rPruebaNorm = normalizeText(pickField(r, ['Prueba'], ''));
+
+        if (clubSelectKey && rClubNorm !== clubSelectKey) return false;
+        if (clubText && !rClubNorm.includes(clubText)) return false;
+        if (pruebaKey && rPruebaNorm !== pruebaKey) return false;
+        return true;
+      })
+      .map((r) => ({
+        club: pickField(r, ['Club'], ''),
+        prueba: pickField(r, ['Prueba'], ''),
+        piscina: pickField(r, ['Piscina'], ''),
+        marca: pickField(r, ['Marca'], ''),
+        fecha: formatRecordDate(pickField(r, ['Fecha'], ''))
+      }));
+
     renderSortableTable(
       $('resultsCard'),
       [
@@ -697,7 +839,7 @@
         { key: 'prueba', label: 'Prueba' },
         { key: 'piscina', label: 'Piscina' },
         { key: 'marca', label: 'Marca' },
-        { key: 'fecha', label: 'Fecha', render: (r) => escapeHtml(formatRecordDate(r.fecha)) }
+        { key: 'fecha', label: 'Fecha' }
       ],
       rows
     );
@@ -706,18 +848,35 @@
 
   function runHistoricos() {
     setStatus('Accediendo a información...');
+    const clubKey = ($('fClubHist')?.value || '').trim();
     const nombre = normalizeText($('fHistNadador')?.value || '');
-    const rows = state.historicos.filter((r) =>
-      nombre ? normalizeText(r.nadador || r.nombre || '').includes(nombre) : true
-    );
+
+    const rows = state.historicos
+      .filter((r) => {
+        const rClubNorm = normalizeText(pickField(r, ['Club'], ''));
+        const rNombreNorm = normalizeText(pickField(r, ['Nadador', 'Nombre'], ''));
+        if (clubKey && rClubNorm !== clubKey) return false;
+        if (nombre && !rNombreNorm.includes(nombre)) return false;
+        return true;
+      })
+      .map((r) => ({
+        nadador: pickField(r, ['Nadador', 'Nombre'], ''),
+        club: pickField(r, ['Club'], ''),
+        prueba: pickField(r, ['Prueba'], ''),
+        piscina: pickField(r, ['Piscina'], ''),
+        marca: pickField(r, ['Marca'], ''),
+        fecha: formatRecordDate(pickField(r, ['Fecha'], ''))
+      }));
+
     renderSortableTable(
       $('resultsCard'),
       [
         { key: 'nadador', label: 'Nadador' },
+        { key: 'club', label: 'Club' },
         { key: 'prueba', label: 'Prueba' },
         { key: 'piscina', label: 'Piscina' },
         { key: 'marca', label: 'Marca' },
-        { key: 'fecha', label: 'Fecha', render: (r) => escapeHtml(formatRecordDate(r.fecha)) }
+        { key: 'fecha', label: 'Fecha' }
       ],
       rows
     );
@@ -727,11 +886,11 @@
   async function init() {
     setStatus('Accediendo a información...');
     document.querySelectorAll('#tabs button').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         document.querySelectorAll('#tabs button').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         state.view = btn.dataset.view;
-        renderFilters();
+        await renderFilters();
       });
     });
 
@@ -756,7 +915,7 @@
         $('metaBar').textContent = `Última actualización RFEN: ${meta.actualizacion} · Proximidad fija: ${PCT_UMBRAL_FIJO}%`;
       }
 
-      renderFilters();
+      await renderFilters();
       setStatus('Datos cargados.');
     } catch (err) {
       setStatus(`Error al cargar datos: ${err.message}`);

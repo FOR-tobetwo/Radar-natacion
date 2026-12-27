@@ -53,6 +53,16 @@
       gap: 12px;
       flex-wrap: nowrap;
     }
+    .logo-link {
+      text-decoration: none;
+      color: inherit;
+      display: inline-flex;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .logo-link:hover {
+      transform: translateY(-1px);
+      opacity: 0.96;
+    }
     .fed-badge {
       display: inline-flex;
       align-items: center;
@@ -86,7 +96,7 @@
       font-weight: 800;
       text-transform: uppercase;
       letter-spacing: 0.07em;
-      color: rgba(255, 255, 255, 0.9);
+      color: rgba(255, 255, 255, 0.92);
       line-height: 1.1;
       text-align: right;
       white-space: nowrap;
@@ -157,14 +167,6 @@
       gap: 10px;
       align-items: center;
     }
-    .sub-panel {
-      margin-top: 12px;
-      padding: 10px 12px;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      background: #f8fafc;
-    }
-    .sub-panel h4 { margin: 0 0 8px; font-size: 13px; color: var(--brand); }
     .holder-box {
       margin-bottom: 12px;
       padding: 10px 12px;
@@ -232,19 +234,7 @@
     th { background: #f1f5f9; position: sticky; top: 0; z-index: 2; }
     .th-sort { cursor: pointer; user-select: none; font-weight: 700; white-space: nowrap; }
     .th-filter { margin-top: 5px; width: 100%; min-width: 75px; font-size: 11px; padding: 4px 6px; }
-    .badge {
-      display: inline-block;
-      padding: 2px 7px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 700;
-      margin: 1px 2px 1px 0;
-    }
-    .ok { background: var(--ok-bg); color: var(--ok-ink); }
-    .near { background: var(--near-bg); color: var(--near-ink); }
-    .rec { background: var(--rec-bg); color: var(--rec-ink); }
-    .bad { background: var(--bad-bg); color: var(--bad-ink); }
-    .top3-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 14px; }
+    .top3-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
     .top3-card { border: 1px solid var(--line); border-radius: 10px; padding: 14px; background: #fff; }
     .top3-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
     .top3-head h4 { margin: 0; font-size: 15px; color: var(--brand); }
@@ -255,8 +245,6 @@
     .top3-club { display: block; font-size: 12px; color: var(--muted); }
     .top3-mark { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
     .top3-aqua { display: block; font-size: 11px; color: var(--brand-2); font-weight: 600; }
-    details { margin-top: 12px; }
-    summary { cursor: pointer; font-weight: 700; color: var(--brand); }
     .empty { color: var(--muted); padding: 12px 4px; }
 
     @media (max-width: 760px) {
@@ -323,26 +311,32 @@
       </div>
 
       <div class="header-logos" aria-label="Colaborador oficial y federaciones">
-        <div class="sponsor-box" aria-label="Colaborador oficial: Dental Germanies">
-          <span class="sponsor-label">colaborador<br />oficial</span>
-          <span class="sponsor-divider" aria-hidden="true"></span>
-          <img src="./assets/DentalGermanies_logo.png?v=7" alt="Dental Germanies" />
-        </div>
+        <a class="logo-link" href="https://dentalgermanies.com/" target="_blank" rel="noopener noreferrer" aria-label="Web de Dental Germanies">
+          <div class="sponsor-box">
+            <span class="sponsor-label">colaborador<br />oficial</span>
+            <span class="sponsor-divider" aria-hidden="true"></span>
+            <img src="./assets/DentalGermanies_logo.png?v=9" alt="Dental Germanies" />
+          </div>
+        </a>
 
-        <span class="fed-badge">
-          <img src="./assets/RFEN-Blanco-PNG.png?v=7" alt="RFEN" />
-        </span>
+        <a class="logo-link" href="https://rfen.es/especialidades/natacion/ranking-natacion/" target="_blank" rel="noopener noreferrer" aria-label="Ranking RFEN Natación">
+          <span class="fed-badge">
+            <img src="./assets/RFEN-Blanco-PNG.png?v=9" alt="RFEN" />
+          </span>
+        </a>
 
-        <span class="fed-badge">
-          <img src="./assets/FNCV_logo.png?v=7" alt="FNCV" />
-        </span>
+        <a class="logo-link" href="https://www.fncv.es/natacion-records-rankings?a=0" target="_blank" rel="noopener noreferrer" aria-label="Récords y rankings FNCV">
+          <span class="fed-badge">
+            <img src="./assets/FNCV_logo.png?v=9" alt="FNCV" />
+          </span>
+        </a>
       </div>
     </div>
   </header>
 
   <main>
     <div class="swim-banner" aria-label="Natación RFEN">
-      <img src="./assets/RFEN_natacion.png?v=7" alt="Natación" />
+      <img src="./assets/RFEN_natacion.png?v=9" alt="Natación" />
     </div>
 
     <section class="card">
