@@ -2,8 +2,16 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbydcV8vvfBfH0AGbYz6msZ2
 
 const CACHE_PREFIX = 'radar_natacion_v1_';
 const CLUBES_SUGERIDOS = [];
-const CLUBES_RELEVOS_PERMITIDOS = ['XATIVA', 'TRENCAONES'];
+const CLUBES_RELEVOS_PERMITIDOS = ['C.N. XATIVA', 'C.N. TRENCAONES ALZIRA'];
 const PCT_UMBRAL_FIJO = 5;
+
+const CLUB_ALIAS_MAP = new Map([
+  ['trencaones', 'C.N. TRENCAONES ALZIRA'],
+  ['c n trencaones alzira', 'C.N. TRENCAONES ALZIRA'],
+  ['c n trencaones', 'C.N. TRENCAONES ALZIRA'],
+  ['xativa', 'C.N. XATIVA'],
+  ['c n xativa', 'C.N. XATIVA']
+]);
 
 const state = {
   view: 'nadador',
@@ -28,6 +36,16 @@ const normTxt = s => String(s ?? '')
   .toLowerCase()
   .replace(/[^a-z0-9]+/g, ' ')
   .trim();
+
+function canonicalClubName(raw) {
+  const clean = String(raw ?? '').replace(/\s+/g, ' ').trim();
+  const k = normTxt(clean);
+  if (!k) return '';
+  if (CLUB_ALIAS_MAP.has(k)) return CLUB_ALIAS_MAP.get(k);
+  if (k.includes('trencaones')) return 'C.N. TRENCAONES ALZIRA';
+  if (k === 'xativa' || k.endsWith(' xativa') || k.includes('c n xativa')) return 'C.N. XATIVA';
+  return clean;
+}
 
 const normPrueba = s => String(s ?? '')
   .normalize('NFD')
@@ -286,7 +304,7 @@ function buildClubApiMap() {
   const byAthlete = new Map();
   const byName = new Map();
   for (const r of state.mem.clubes || []) {
-    const clubApi = String(r.Club_API ?? '').trim();
+    const clubApi = canonicalClubName(r.Club_API ?? '');
     if (!clubApi) continue;
     const ak = athleteKey(r);
     if (ak && !byAthlete.has(ak)) byAthlete.set(ak, clubApi);
@@ -305,21 +323,24 @@ function resolveClubApi(row, clubApiMap) {
   return '';
 }
 
-function matchesSelectedClub(row, clubKey, clubApiMap) {
-  if (!clubKey) return true;
-  const cDb = normTxt(row.Club);
-  const cApi = normTxt(row.Club_API || resolveClubApi(row, clubApiMap));
-  const cGrp = normTxt(row.Club_Grupo);
-  return cDb.includes(clubKey) || cApi.includes(clubKey) || cGrp.includes(clubKey);
+function matchesSelectedClub(row, clubInputRaw, clubApiMap) {
+  const targetCanon = normTxt(canonicalClubName(clubInputRaw));
+  if (!targetCanon) return true;
+
+  const cDb = normTxt(canonicalClubName(row.Club));
+  const cApi = normTxt(canonicalClubName(row.Club_API || resolveClubApi(row, clubApiMap)));
+  const cGrp = normTxt(canonicalClubName(row.Club_Grupo));
+  return cDb === targetCanon || cApi === targetCanon || cGrp === targetCanon ||
+    cDb.includes(targetCanon) || cApi.includes(targetCanon) || cGrp.includes(targetCanon);
 }
 
 function getAllDbClubs() {
   const map = new Map();
   const addClub = raw => {
-    const clean = String(raw ?? '').trim();
-    const key = normTxt(clean);
+    const canon = canonicalClubName(raw);
+    const key = normTxt(canon);
     if (!key || key === 'xativa' || map.has(key)) return;
-    map.set(key, clean);
+    map.set(key, canon);
   };
 
   for (const r of state.mem.cv || []) addClub(r.Club);
@@ -332,22 +353,10 @@ function getAllDbClubs() {
 
 function getRelClubs() {
   const map = new Map();
-  for (const r of state.mem.clubes || []) {
-    for (const raw of [r.Club_API, r.Club_Grupo]) {
-      const clean = String(raw ?? '').trim();
-      const key = normTxt(clean);
-      if (CLUBES_RELEVOS_PERMITIDOS.some(p => key.includes(normTxt(p))) && !map.has(key)) {
-        map.set(key, clean);
-      }
-    }
+  for (const club of CLUBES_RELEVOS_PERMITIDOS) {
+    map.set(normTxt(club), club);
   }
-  if (!map.size) {
-    return [
-      ['xativa', 'Xativa'],
-      ['trencaones', 'Trencaones']
-    ];
-  }
-  return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
+  return [...map.entries()];
 }
 
 function bestMarkPerAthlete(rows, extraScope = '', byAqua = false) {
@@ -782,7 +791,7 @@ const AMB_SELECT_HTML = `
 
 const CLUB_INPUT_HTML = `
   <label>Club:
-    <input id="qClub" list="dlClubes" autocomplete="off" value="${esc(state.selectedClub)}" placeholder="Escribe o elige club" style="min-width:220px" />
+    <input id="qClub" list="dlClubes" autocomplete="off" value="${esc(state.selectedClub)}" placeholder="Escribe o elige club" style="min-width:230px" />
   </label>
   <datalist id="dlClubes"></datalist>`;
 
@@ -817,15 +826,17 @@ function renderFilters() {
 
         const clubApiMap = buildClubApiMap();
         const amb = document.getElementById('selAmb').value;
-        const clubKey = normTxt(document.getElementById('qClub')?.value || '');
+        const clubRaw = document.getElementById('qClub')?.value || '';
         const q = normTxt(document.getElementById('qNad').value);
-        const filtered = poolByAmb(amb).filter(r =>
-          matchesSelectedClub(r, clubKey, clubApiMap) &&
+        const pool = poolByAmb(amb);
+        const filtered = pool.filter(r =>
+          matchesSelectedClub(r, clubRaw, clubApiMap) &&
           (!q || normTxt(r.Nadador).includes(q))
         );
         const rankIndex = getCachedRankIndex();
         const bestRows = bestMarkPerAthlete(filtered).slice(0, 250).map(r => ({
           ...r,
+          Club: canonicalClubName(r.Club) || r.Club,
           _rk: calcFourRanksFast(r, rankIndex),
           _lugar: getLugar(r),
           _aqua: getAqua(r),
@@ -862,7 +873,7 @@ function renderFilters() {
     f.innerHTML = `
       <div class="controls">
         ${AMB_SELECT_HTML}
-        <label>Especialidad:
+        <label>Selecciona tu prueba:
           <input id="txPr" list="dlPruebas" autocomplete="off" placeholder="Elige o escribe prueba" style="min-width:170px" />
         </label>
         <datalist id="dlPruebas"></datalist>
@@ -894,7 +905,14 @@ function renderFilters() {
         const rows = bestMarkPerAthlete(filtered, `${pr}|${pis}|${sex}`)
           .sort((a, b) => toNum(a.Cent) - toNum(b.Cent))
           .slice(0, n)
-          .map((r, i) => ({ ...r, _pos: i + 1, _fec: fmtFechaDato(r.Fecha), _lugar: getLugar(r), _aqua: getAqua(r) }));
+          .map((r, i) => ({
+            ...r,
+            Club: canonicalClubName(r.Club) || r.Club,
+            _pos: i + 1,
+            _fec: fmtFechaDato(r.Fecha),
+            _lugar: getLugar(r),
+            _aqua: getAqua(r)
+          }));
 
         renderExcelTable({
           rows,
@@ -1013,7 +1031,7 @@ function renderFilters() {
                   <span>${medals[i] || `${i + 1}.`}</span>
                   <div>
                     <strong>${esc(x.Nadador)}</strong>
-                    <span class="top3-club">${esc(x.Club)} · ${esc(x.Anio)} · ${esc(normPiscina(x.Piscina))}</span>
+                    <span class="top3-club">${esc(canonicalClubName(x.Club) || x.Club)} · ${esc(x.Anio)} · ${esc(normPiscina(x.Piscina))}</span>
                     <span class="top3-club">${esc(getLugar(x))}${fmtFechaDato(x.Fecha) ? ` · ${esc(fmtFechaDato(x.Fecha))}` : ''}</span>
                   </div>
                   <div class="top3-mark">${esc(x.Marca)}<span class="top3-aqua">${getAqua(x) ? `${getAqua(x)} ptos AQUA` : '-'}</span></div>
@@ -1053,14 +1071,14 @@ function renderFilters() {
 
         const clubApiMap = buildClubApiMap();
         const amb = document.getElementById('selAmb').value;
-        const clubKey = normTxt(document.getElementById('qClub')?.value || '');
+        const clubRaw = document.getElementById('qClub')?.value || '';
         const qRaw = document.getElementById('rNad').value.trim();
         const q = normTxt(qRaw);
         const umbral = getUmbralPct();
         const soloAut = document.getElementById('rSoloAut').checked;
 
         const filtered = poolByAmb(amb).filter(r =>
-          matchesSelectedClub(r, clubKey, clubApiMap) &&
+          matchesSelectedClub(r, clubRaw, clubApiMap) &&
           (!q || normTxt(r.Nadador).includes(q))
         );
         const marks = bestMarkPerAthlete(filtered).slice(0, 250).map(m => ({
@@ -1133,10 +1151,10 @@ function renderFilters() {
         await ensureTabs(['cv', 'clubes', 'minimas']);
         const clubApiMap = buildClubApiMap();
         const q = normTxt(document.getElementById('aNad').value);
-        const clubKey = normTxt(document.getElementById('qClub')?.value || '');
+        const clubRaw = document.getElementById('qClub')?.value || '';
         const umbral = getUmbralPct();
         const filtered = (state.mem.cv || []).filter(r =>
-          matchesSelectedClub(r, clubKey, clubApiMap) &&
+          matchesSelectedClub(r, clubRaw, clubApiMap) &&
           (!q || normTxt(r.Nadador).includes(q))
         );
         const rows = bestMarkPerAthlete(filtered).slice(0, 250).map(r => ({
@@ -1167,7 +1185,7 @@ function renderFilters() {
     f.innerHTML = `
       <div class="controls">
         <label>Club:
-          <input id="relClub" list="dlClubesRel" autocomplete="off" value="" placeholder="Xativa o Trencaones" style="min-width:220px" />
+          <input id="relClub" list="dlClubesRel" autocomplete="off" value="" placeholder="C.N. XATIVA o C.N. TRENCAONES ALZIRA" style="min-width:260px" />
         </label>
         <datalist id="dlClubesRel"></datalist>
         <select id="relSex"><option>M</option><option>F</option></select>
@@ -1179,12 +1197,16 @@ function renderFilters() {
         await yieldToPaint('ESPERA, accediendo a la información…', true);
         await ensureTabs(['cv', 'esp', 'clubes', 'relevos_club', 'relevos_fncv', 'relevos_rfen']);
         populateDatalists();
-        const q = normTxt(document.getElementById('relClub').value);
+        const clubRaw = document.getElementById('relClub').value;
+        const targetCanon = normTxt(canonicalClubName(clubRaw));
         const sex = document.getElementById('relSex').value;
-        const pool = (state.mem.clubes || []).filter(r =>
-          String(r.Genero || '').trim() === sex &&
-          (!q || normTxt(r.Club_API).includes(q) || normTxt(r.Club_Grupo).includes(q))
-        );
+        const pool = (state.mem.clubes || []).filter(r => {
+          if (String(r.Genero || '').trim() !== sex) return false;
+          if (!targetCanon) return true;
+          const cApi = normTxt(canonicalClubName(r.Club_API));
+          const cGrp = normTxt(canonicalClubName(r.Club_Grupo));
+          return cApi === targetCanon || cGrp === targetCanon;
+        });
         const defs = [
           { nombre: '4x50 Libre', pisc: '25m', postas: ['Libre 050', 'Libre 050', 'Libre 050', 'Libre 050'] },
           { nombre: '4x100 Libre', pisc: '25m', postas: ['Libre 100', 'Libre 100', 'Libre 100', 'Libre 100'] },
