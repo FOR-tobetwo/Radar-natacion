@@ -65,7 +65,7 @@
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 6px 10px;
+      padding: 6px 11px;
       border-radius: 8px;
       background: rgba(255, 255, 255, 0.12);
       border: 1px solid rgba(255, 255, 255, 0.25);
@@ -75,7 +75,7 @@
       font-weight: 700;
       letter-spacing: 0.04em;
       line-height: 1.1;
-      transition: background 0.15s ease;
+      transition: background 0.15s ease, transform 0.15s ease;
     }
 
     .logo-pill:hover {
@@ -83,28 +83,35 @@
     }
 
     .logo-pill img {
-      height: 28px;
+      height: 30px;
       width: auto;
-      max-width: 130px;
+      max-width: 135px;
       object-fit: contain;
       display: block;
     }
 
-    .sub-banner {
-      background: #ffffff;
-      border-bottom: 1px solid var(--line);
-      padding: 8px 20px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+    /* Fondo azul clarito + mayor tamaño para Colaborador especial */
+    .logo-pill.sponsor {
+      background: #dbeafe;
+      border: 1px solid #93c5fd;
+      color: #1e3a8a;
+      padding: 6px 14px;
+      gap: 10px;
     }
 
-    .sub-banner img {
-      max-height: 64px;
-      width: auto;
-      max-width: 100%;
-      object-fit: contain;
-      display: block;
+    .logo-pill.sponsor:hover {
+      background: #eff6ff;
+    }
+
+    .logo-pill.sponsor span {
+      font-size: 11px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .logo-pill.sponsor img {
+      height: 36px;
+      max-width: 165px;
     }
 
     .wrap {
@@ -113,6 +120,27 @@
       padding: 0 14px 28px;
       display: grid;
       gap: 12px;
+    }
+
+    /* Mismo ancho que las tablas de datos y más grande */
+    .sub-banner {
+      width: 100%;
+      background: #ffffff;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px 18px;
+      min-height: 124px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .sub-banner img {
+      width: 100%;
+      max-height: 128px;
+      object-fit: contain;
+      display: block;
     }
 
     .card {
@@ -365,7 +393,7 @@
 
     <div class="header-right">
       <div class="logos-bar" aria-label="Logos colaboradores y federaciones">
-        <a class="logo-pill" href="https://dentalgermanies.com/" target="_blank" rel="noopener noreferrer" title="Dental Germanies">
+        <a class="logo-pill sponsor" href="https://dentalgermanies.com/" target="_blank" rel="noopener noreferrer" title="Dental Germanies">
           <span>Colaborador<br />especial</span>
           <img src="./assets/DentalGermanies_logo.png" alt="Dental Germanies" onerror="this.style.display='none'" />
         </a>
@@ -380,11 +408,11 @@
     </div>
   </header>
 
-  <div class="sub-banner">
-    <img src="./assets/RFEN_natacion.png" alt="RFEN Natación" onerror="this.parentElement.style.display='none'" />
-  </div>
-
   <main class="wrap">
+    <div class="sub-banner">
+      <img src="./assets/RFEN_natacion.png" alt="RFEN Natación" onerror="this.parentElement.style.display='none'" />
+    </div>
+
     <section class="card">
       <div id="tabs" class="tabs" role="tablist">
         <button data-view="nadador" class="active" type="button">1. Nadador y posición</button>
