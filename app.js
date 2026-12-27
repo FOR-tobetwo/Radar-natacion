@@ -504,12 +504,22 @@ async function preloadForFilters() {
   }
 }
 
-function renderExcelTable({ columns, rows, topHtml = '' }) {
+function renderExcelTable({ columns, rows, topHtml = '', groupHeaders = null }) {
   const container = document.getElementById('resultsCard');
   state.colFilters = {};
   state.tableSort = { key: '', dir: 'asc' };
 
-  const thead = `<tr>${columns.map(c => {
+  const groupRow = Array.isArray(groupHeaders) && groupHeaders.length
+    ? `<tr>${groupHeaders.map(g => {
+        const span = Number(g.colspan) || 1;
+        const label = esc(g.label || '');
+        const cls = g.className ? ` class="${esc(g.className)}"` : '';
+        const style = g.align ? ` style="text-align:${esc(g.align)};"` : '';
+        return `<th colspan="${span}"${cls}${style}>${label}</th>`;
+      }).join('')}</tr>`
+    : '';
+
+  const thead = `${groupRow}<tr>${columns.map(c => {
     let filterHtml = '';
     if (c.filterable) {
       if (c.filterType === 'select' && Array.isArray(c.options)) {
@@ -936,6 +946,11 @@ function renderFilters() {
         }
         renderExcelTable({
           rows: bestRows,
+          groupHeaders: [
+            { label: '', colspan: 6 },
+            { label: 'Posición', colspan: 4, align: 'center' },
+            { label: '', colspan: 4 }
+          ],
           columns: [
             { key: 'nad', label: 'Nadador', val: r => r.Nadador, filterable: true },
             { key: 'club', label: 'Club', val: r => r.Club, filterable: true },
