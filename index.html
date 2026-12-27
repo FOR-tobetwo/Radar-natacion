@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=1380" />
   <title>Natación Infantil (2012–2013)</title>
   <style>
     :root {
@@ -90,17 +90,17 @@
 
     @media (max-width: 980px) {
       .topbar-inner {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
+        display: grid;
+        grid-template-columns: minmax(220px, 1fr) auto minmax(220px, 1fr);
+        align-items: center;
       }
       .logos-group-center {
-        order: 3;
-        width: 100%;
+        order: initial;
+        width: auto;
         justify-content: center;
       }
       .logo-pill.sponsor {
-        margin-left: 0;
+        margin-left: 24px;
       }
     }
 
@@ -460,6 +460,6 @@
     Está web de consultas ha sido creada, SIN ÁNIMO DE LUCRO, por un padre cansado de buscar datos de nadadores del club en pdfs de federaciones, listados y aplicaciones de natación, espero que os sea útil.
   </footer>
 
-  <script src="./app.js?v=20261227i" defer></script>
+  <script src="./app.js?v=20261227j" defer></script>
 </body>
 </html>
