@@ -81,10 +81,105 @@ const fmtDiffCent = diff => {
   return `${sign}${fmtCent(Math.abs(n))}`;
 };
 
-const tramoPorAnio = anio => {
-  const a = Number(anio);
-  if (a === 2013) return '13';
-  if (a === 2012) return '14';
+function parseFechaMs(val) {
+  const raw = String(val ?? '').trim();
+  if (!raw) return null;
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+  const es = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  if (es) return Date.UTC(Number(es[3]), Number(es[2]) - 1, Number(es[1]));
+  // Si viene en formato ISO con zona horaria (ej. Sheets/Apps Script), extraer fecha en Europe/Madrid
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return null;
+  if (/T.*(Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/Madrid',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(d);
+    const y = Number(parts.find(p => p.type === 'year')?.value);
+    const m = Number(parts.find(p => p.type === 'month')?.value);
+    const day = Number(parts.find(p => p.type === 'day')?.value);
+    if (y && m && day) return Date.UTC(y, m - 1, day);
+  }
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+}
+
+function isoInputToUtcMs(yyyyMmDd) {
+  if (!yyyyMmDd) return null;
+  const m = String(yyyyMmDd).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+
+function fmtFechaDato(val) {
+  const raw = String(val ?? '').trim();
+  if (!raw) return '';
+  const esMatch = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (esMatch) {
+    const dd = esMatch[1].padStart(2, '0');
+    const mm = esMatch[2].padStart(2, '0');
+    const yyyy = esMatch[3];
+    if (dd === '01' && mm === '01') return yyyy;
+    return `${dd}/${mm}/${yyyy}`;
+  }
+  const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    const [, yyyy, mm, dd] = isoMatch;
+    if (dd === '01' && mm === '01') return yyyy;
+    return `${dd}/${mm}/${yyyy}`;
+  }
+  const ms = parseFechaMs(raw);
+  if (ms === null) return raw;
+  const d = new Date(ms);
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = d.getUTCFullYear();
+  if (dd === '01' && mm === '01') return yyyy;
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+// Solo para la columna "Récords vigentes": devuelve YYYY respetando la fecha real sin restar 1 año
+function fmtAnioRecord(val) {
+  const raw = String(val ?? '').trim();
+  if (!raw) return '-';
+  const esMatch = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (esMatch) return esMatch[3];
+  const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) return isoMatch[1];
+  const ms = parseFechaMs(raw);
+  if (ms !== null) return String(new Date(ms).getUTCFullYear());
+  const yr = raw.match(/\b(19|20)\d{2}\b/);
+  return yr ? yr[0] : raw;
+}
+
+function anioFechaMark(mark) {
+  const raw = String(mark?.Fecha ?? mark?.fecha ?? '').trim();
+  if (raw) {
+    const ms = parseFechaMs(raw);
+    if (ms !== null) return new Date(ms).getUTCFullYear();
+    const yrMatch = raw.match(/\b(20\d{2})\b/);
+    if (yrMatch) return Number(yrMatch[1]);
+  }
+  const temp = String(mark?.Temporada ?? '').match(/20(\d{2})/);
+  if (temp) return 2000 + Number(temp[1]);
+  return null;
+}
+
+const tramoPorAnio = (anio, mark = null) => {
+  const nacimiento = Number(anio);
+  const anioMarca = mark ? anioFechaMark(mark) : null;
+  if (Number.isFinite(nacimiento) && nacimiento > 1900 && anioMarca) {
+    const edad = anioMarca - nacimiento;
+    if (edad <= 12) return '12';
+    if (edad === 13) return '13';
+    if (edad === 14) return '14';
+    if (edad === 15) return '15';
+    if (edad >= 16) return 'ABS';
+  }
+  if (nacimiento === 2013) return '13';
+  if (nacimiento === 2012) return '14';
   return 'ABS';
 };
 
@@ -98,41 +193,6 @@ function getAqua(r) {
   const raw = r.AQUA ?? r.Aqua ?? r.Puntos_AQUA ?? r.Ptos_AQUA ?? r.FINA ?? r.Fina ?? '';
   const n = toNum(raw);
   return n > 0 ? Math.round(n) : 0;
-}
-
-function parseFechaMs(val) {
-  const raw = String(val ?? '').trim();
-  if (!raw) return null;
-  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (iso) return Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
-  const es = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-  if (es) return Date.UTC(Number(es[3]), Number(es[2]) - 1, Number(es[1]));
-  const d = new Date(raw);
-  return Number.isNaN(d.getTime()) ? null : Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-}
-
-function isoInputToUtcMs(yyyyMmDd) {
-  if (!yyyyMmDd) return null;
-  const m = String(yyyyMmDd).match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!m) return null;
-  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-}
-
-function fmtFechaDato(val) {
-  const raw = String(val ?? '').trim();
-  if (!raw) return '';
-  if (/^(01[\/\-]01[\/\-](\d{4})|(\d{4})[\/\-]01[\/\-]01)$/.test(raw)) {
-    const m = raw.match(/(\d{4})/);
-    return m ? m[1] : raw;
-  }
-  const ms = parseFechaMs(raw);
-  if (ms === null) return raw;
-  const d = new Date(ms);
-  const dd = String(d.getUTCDate()).padStart(2, '0');
-  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const yyyy = d.getUTCFullYear();
-  if (dd === '01' && mm === '01') return yyyy;
-  return `${dd}/${mm}/${yyyy}`;
 }
 
 function fmtAmbitoLabel(amb) {
@@ -535,7 +595,8 @@ function renderExcelTable({ columns, rows, topHtml = '' }) {
       <button class="ghost" id="btnResetCols" type="button">Limpiar filtros de columnas</button>
       <span id="rowCountLabel" style="font-size:12px;color:#64748b">0 filas</span>
     </div>
-    <div class="table-wrap"><table><thead>${thead}</thead><tbody id="excelTbody"></tbody></table></div>`;
+    <div class="table-wrap"><table><thead>${thead}</thead><tbody id="excelTbody"></tbody></table></div>
+    <div id="mobileCards" class="mobile-cards"></div>`;
 
   const tbodyEl = document.getElementById('excelTbody');
   const countEl = document.getElementById('rowCountLabel');
@@ -589,6 +650,74 @@ function renderExcelTable({ columns, rows, topHtml = '' }) {
     tbodyEl.innerHTML = list.length
       ? list.map(r => `<tr>${columns.map(c => `<td>${c.html ? c.html(r) : esc(c.val(r))}</td>`).join('')}</tr>`).join('')
       : `<tr><td colspan="${columns.length}">Sin resultados con estos filtros.</td></tr>`;
+
+    const cardsEl = document.getElementById('mobileCards');
+    if (cardsEl) {
+      if (!list.length) {
+        cardsEl.innerHTML = '<div class="empty">Sin resultados con estos filtros.</div>';
+      } else {
+        const pick = key => columns.find(c => c.key === key);
+        const renderCell = (col, r) => col ? (col.html ? col.html(r) : esc(col.val(r))) : '';
+        cardsEl.innerHTML = list.map(r => {
+          const titleCol = pick('pr') || pick('nad') || columns[0];
+          const subCol = (titleCol && titleCol.key === 'pr') ? pick('nad') : pick('club');
+          const markCol = pick('marca');
+          const pillKeys = ['pis', 'anio', 'aqua', 'pos'];
+          const pillsHtml = pillKeys
+            .map(k => pick(k))
+            .filter(Boolean)
+            .filter(c => {
+              const rawTxt = String(c.val(r) ?? '').trim();
+              return rawTxt !== '' && rawTxt !== '-';
+            })
+            .map(c => `<span class="m-pill">${esc(c.label.replace(/\n/g, ' '))}: ${renderCell(c, r)}</span>`)
+            .join('');
+
+          const rankCols = [
+            { col: pick('ce'), short: 'CV Edad' },
+            { col: pick('ci'), short: 'CV 12+13' },
+            { col: pick('ee'), short: 'ESP Edad' },
+            { col: pick('ei'), short: 'ESP 12+13' }
+          ].filter(x => x.col);
+          const ranksHtml = rankCols.length
+            ? `<div class="m-card-ranks">${rankCols.map(x => `
+                <div class="m-rank-box">
+                  <span class="m-rank-lbl">${esc(x.short)}</span>
+                  <span class="m-rank-val">${renderCell(x.col, r)}</span>
+                </div>`).join('')}</div>`
+            : '';
+
+          const kvKeys = ['crono', 'fec', 'lugar', 'club'];
+          const kvHtml = kvKeys
+            .map(k => pick(k))
+            .filter(Boolean)
+            .filter(c => {
+              const rawTxt = String(c.val(r) ?? '').trim();
+              return rawTxt !== '' && rawTxt !== '-';
+            })
+            .map(c => `<div class="m-kv"><span>${esc(c.label.replace(/\n/g, ' '))}</span><strong>${renderCell(c, r)}</strong></div>`)
+            .join('');
+          const extraCols = ['aut', 'est', 'rec'].map(k => pick(k)).filter(Boolean);
+          const extraHtml = extraCols.length
+            ? `<div class="m-card-extra">${extraCols.map(c => `<div><strong>${esc(c.label)}:</strong> ${renderCell(c, r)}</div>`).join('')}</div>`
+            : '';
+          return `
+            <article class="m-card">
+              <div class="m-card-top">
+                <div>
+                  <div class="m-card-title">${titleCol ? renderCell(titleCol, r) : ''}</div>
+                  ${subCol ? `<div class="m-card-sub">${renderCell(subCol, r)}</div>` : ''}
+                </div>
+                ${markCol ? `<div class="m-card-mark">${renderCell(markCol, r)}</div>` : ''}
+              </div>
+              ${pillsHtml ? `<div class="m-card-pills">${pillsHtml}</div>` : ''}
+              ${ranksHtml}
+              ${kvHtml ? `<div class="m-card-grid">${kvHtml}</div>` : ''}
+              ${extraHtml}
+            </article>`;
+        }).join('');
+      }
+    }
   }
 
   document.getElementById('btnResetCols').onclick = () => {
@@ -699,19 +828,16 @@ function matchesHolderName(holderRaw, qNorm) {
   const qTokens = holderNameTokens(qNorm);
   if (!hTokens.length || !qTokens.length) return false;
 
-  // Coincidencia completa en cualquier dirección
   if (hTokens.every(t => qTokens.includes(t)) || qTokens.every(t => hTokens.includes(t))) {
     return true;
   }
 
-  // Nombre de pila + al menos un apellido coincidente (ej. "Ian Chust" vs "IAN CHUST SORIANO")
   const firstMatch = hTokens[0] === qTokens[0];
   const hSet = new Set(hTokens.slice(1));
   const qSet = new Set(qTokens.slice(1));
   const sharedSurname = [...hSet].some(t => qSet.has(t));
   if (firstMatch && sharedSurname) return true;
 
-  // Si el titular solo tiene 1 token (raro) y coincide exacto
   if (hTokens.length === 1 && qTokens.includes(hTokens[0])) return true;
 
   return false;
@@ -732,7 +858,7 @@ function pickBestRecord(recs, ambito, mark, cat) {
 
 function getRecordsVigentesMark(mark) {
   const recs = state.mem.records || [];
-  const startTramo = tramoPorAnio(mark.Anio);
+  const startTramo = tramoPorAnio(mark.Anio, mark);
   const nadNorm = normTxt(mark.Nadador);
   const c = toNum(mark.Cent);
   const items = [];
@@ -781,7 +907,6 @@ function getRecordsVigentesMark(mark) {
     }
   }
 
-  // Añadir también récords de 12/13 que ostente este nadador en esta prueba si no quedaron en items
   const heldForMark = recs.filter(r =>
     normPrueba(r.Prueba) === normPrueba(mark.Prueba) &&
     normPiscina(r.Piscina) === normPiscina(mark.Piscina) &&
@@ -1214,7 +1339,7 @@ function renderFilters() {
                     const diffTxt = toNum(h.rec.Cent_Record) > 0 ? ` (${fmtDiffCent(h.diffCent)})` : '';
                     const ambLbl = fmtAmbitoLabel(h.ambito);
                     const tag = h.ostenta ? `OSTENTA ${ambLbl} ${h.cat}` : (h.superado ? `BATE ${ambLbl} ${h.cat}${diffTxt}` : `Ref ${ambLbl} ${h.cat}${diffTxt}`);
-                    return `<div><span class="badge ${h.superado ? 'rec' : ''}">${esc(tag)}</span> ${esc(h.rec.Marca_Record)} · <strong>${esc(h.rec.Nadador_O_Club)}</strong> (${esc(fmtFechaDato(h.rec.Fecha))})</div>`;
+                    return `<div><span class="badge ${h.superado ? 'rec' : ''}">${esc(tag)}</span> ${esc(h.rec.Marca_Record)} · <strong>${esc(h.rec.Nadador_O_Club)}</strong> (${esc(fmtAnioRecord(h.rec.Fecha))})</div>`;
                   }).join('')
                 : '-'
             }
@@ -1419,3 +1544,23 @@ if (btnClearCache) {
 renderFilters();
 loadTab('meta').then(renderMetaBar).catch(() => {});
 preloadForFilters();
+
+
+const VIEW_MODE_KEY = 'radar_natacion_view_mode';
+function applyViewMode(mode) {
+  const m = ['cards', 'table', 'desktop'].includes(mode) ? mode : 'cards';
+  try { localStorage.setItem(VIEW_MODE_KEY, m); } catch {}
+  document.documentElement.classList.toggle('force-desktop', m === 'desktop');
+  document.documentElement.classList.toggle('force-table', m === 'table');
+  document.querySelectorAll('#viewModeBar button[data-mode]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.mode === m);
+  });
+}
+document.querySelectorAll('#viewModeBar button[data-mode]').forEach(btn => {
+  btn.onclick = () => applyViewMode(btn.dataset.mode);
+});
+try {
+  applyViewMode(localStorage.getItem(VIEW_MODE_KEY) || 'cards');
+} catch {
+  applyViewMode('cards');
+}
