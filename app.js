@@ -1261,7 +1261,7 @@ function renderFilters() {
           return true;
         });
 
-        const medals = ['🥇', '🥈', '🥉'];
+        const medals = ['1.', '2.', '3.'];
         const groups = new Map();
         for (const r of rows) {
           const k = cesaAqua ? normPrueba(r.Prueba) : `${normPrueba(r.Prueba)}|${normPiscina(r.Piscina)}`;
