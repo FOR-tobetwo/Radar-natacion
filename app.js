@@ -18,7 +18,7 @@ const state = {
   mem: {},
   preloading: false,
   colFilters: {},
-  tableSort: { key: '', dir: 'asc' },
+  tableSorts: [],
   selectedClub: '',
   rankIndexCache: null,
   rankIndexRef: null
@@ -54,6 +54,28 @@ const normPrueba = s => String(s ?? '')
   .replace(/\b0+(\d+)\b/g, '$1')
   .replace(/\s+/g, ' ')
   .trim();
+
+function extractEstiloOrden(pruebaRaw) {
+  const t = normTxt(pruebaRaw);
+  if (t.includes('libre')) return 1;
+  if (t.includes('espalda')) return 2;
+  if (t.includes('braza')) return 3;
+  if (t.includes('mariposa')) return 4;
+  if (t.includes('estilos') || t.includes('estados')) return 5;
+  return 99;
+}
+
+function extractDistanciaOrden(pruebaRaw) {
+  const m = String(pruebaRaw ?? '').match(/\b(\d{2,4})\b/);
+  return m ? Number(m[1]) : 99999;
+}
+
+function extractPiscinaOrden(piscRaw) {
+  const p = normPiscina(piscRaw);
+  if (p === '25m') return 1;
+  if (p === '50m') return 2;
+  return 9;
+}
 
 const normPiscina = s => {
   const t = String(s ?? '').toLowerCase();
@@ -494,6 +516,15 @@ function calcFourRanksFast(mark, rankIndex) {
   };
 }
 
+function formatRankBadgeHtml(val) {
+  const n = Number(String(val ?? '').trim());
+  const txt = esc(val ?? '-');
+  if (n === 1) return `<span class="rank-medal rank-1">🥇 ${txt}</span>`;
+  if (n === 2) return `<span class="rank-medal rank-2">🥈 ${txt}</span>`;
+  if (n === 3) return `<span class="rank-medal rank-3">🥉 ${txt}</span>`;
+  return txt;
+}
+
 function populateDatalists() {
   const nadDl = document.getElementById('dlNadadores');
   const prDl = document.getElementById('dlPruebas');
@@ -551,10 +582,22 @@ async function preloadForFilters() {
   }
 }
 
+function matchesMultiFilter(hayRaw, filterRaw) {
+  const raw = String(filterRaw ?? '').trim();
+  if (!raw) return true;
+  const terms = raw.split(',').map(t => normTxt(t)).filter(Boolean);
+  if (!terms.length) return true;
+  const hay = normTxt(hayRaw);
+  return terms.some(term => hay.includes(term));
+}
+
 function renderExcelTable({ columns, rows, topHtml = '' }) {
   const container = document.getElementById('resultsCard');
   state.colFilters = {};
-  state.tableSort = { key: '', dir: 'asc' };
+  state.tableSorts = [];
+
+  const sortOptionsHtml = `<option value="">(ninguno)</option>` +
+    columns.map(c => `<option value="${esc(c.key)}">${esc(c.label.replace(/\n/g, ' '))}</option>`).join('');
 
   const thead = `<tr>${columns.map(c => {
     let filterHtml = '';
@@ -564,7 +607,7 @@ function renderExcelTable({ columns, rows, topHtml = '' }) {
           ${c.options.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}
         </select>`;
       } else {
-        filterHtml = `<input class="th-filter" data-col-filter="${esc(c.key)}" placeholder="Filtrar..." />`;
+        filterHtml = `<input class="th-filter" data-col-filter="${esc(c.key)}" placeholder="Filtrar (ej. libre,braza)" />`;
       }
     }
     const labelHtml = c.labelHtml
@@ -578,6 +621,19 @@ function renderExcelTable({ columns, rows, topHtml = '' }) {
 
   container.innerHTML = `
     ${topHtml}
+    <div class="sort-panel" id="sortPanel">
+      <strong>Ordenar por:</strong>
+      <select id="sortKey1">${sortOptionsHtml}</select>
+      <select id="sortDir1"><option value="asc">Asc ▲</option><option value="desc">Desc ▼</option></select>
+      <select id="sortKey2">${sortOptionsHtml}</select>
+      <select id="sortDir2"><option value="asc">Asc ▲</option><option value="desc">Desc ▼</option></select>
+      <select id="sortKey3">${sortOptionsHtml}</select>
+      <select id="sortDir3"><option value="asc">Asc ▲</option><option value="desc">Desc ▼</option></select>
+      <button class="ghost" id="btnApplySort" type="button">Aplicar orden</button>
+      <button class="ghost" id="btnEstiloDistPis" type="button" title="Estilo → Distancia → Piscina">Estilo + Dist + Piscina</button>
+      <button class="ghost" id="btnClearSort" type="button">Quitar orden</button>
+      <span class="sort-hint">Tip: Shift+clic en cabecera añade criterio; comas en filtros concatenan valores.</span>
+    </div>
     <div class="controls" style="margin-bottom:8px;">
       <button class="ghost" id="btnResetCols" type="button">Limpiar filtros de columnas</button>
       <span id="rowCountLabel" style="font-size:12px;color:#64748b">0 filas</span>
@@ -587,17 +643,62 @@ function renderExcelTable({ columns, rows, topHtml = '' }) {
   const tbodyEl = document.getElementById('excelTbody');
   const countEl = document.getElementById('rowCountLabel');
 
+  function syncSortPanelInputs() {
+    for (let i = 0; i < 3; i++) {
+      const kEl = document.getElementById(`sortKey${i + 1}`);
+      const dEl = document.getElementById(`sortDir${i + 1}`);
+      if (!kEl || !dEl) continue;
+      const item = state.tableSorts[i];
+      kEl.value = item ? item.key : '';
+      dEl.value = item ? item.dir : 'asc';
+    }
+  }
+
   function updateArrows() {
     container.querySelectorAll('th[data-sort], .th-sort[data-sort]').forEach(el => {
       const key = el.dataset.sort;
       const arrow = el.querySelector('.sort-arrow');
       if (!arrow) return;
-      if (state.tableSort.key === key) {
-        arrow.textContent = state.tableSort.dir === 'asc' ? ' ▲' : ' ▼';
+      const idx = state.tableSorts.findIndex(s => s.key === key);
+      if (idx >= 0) {
+        const dirSym = state.tableSorts[idx].dir === 'asc' ? '▲' : '▼';
+        arrow.textContent = state.tableSorts.length > 1 ? ` ${idx + 1}${dirSym}` : ` ${dirSym}`;
       } else {
         arrow.textContent = '';
       }
     });
+  }
+
+  function getSortTuple(row, col, key) {
+    if (key === 'pr') {
+      const prRaw = row.Prueba ?? col.val(row);
+      return {
+        estilo: extractEstiloOrden(prRaw),
+        dist: extractDistanciaOrden(prRaw),
+        txt: String(prRaw ?? '')
+      };
+    }
+    if (key === 'pis') {
+      return { pis: extractPiscinaOrden(row.Piscina ?? col.val(row)) };
+    }
+    const v = col.sortVal ? col.sortVal(row) : col.val(row);
+    return { val: v };
+  }
+
+  function compareTuples(a, b, key, dir) {
+    const mul = dir === 'desc' ? -1 : 1;
+    if (key === 'pr') {
+      if (a.estilo !== b.estilo) return (a.estilo - b.estilo) * mul;
+      if (a.dist !== b.dist) return (a.dist - b.dist) * mul;
+      return a.txt.localeCompare(b.txt, 'es') * mul;
+    }
+    if (key === 'pis') {
+      return (a.pis - b.pis) * mul;
+    }
+    const va = a.val;
+    const vb = b.val;
+    if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * mul;
+    return String(va ?? '').localeCompare(String(vb ?? ''), 'es') * mul;
   }
 
   function drawBody() {
@@ -610,23 +711,34 @@ function renderExcelTable({ columns, rows, topHtml = '' }) {
           const val = c.filterVal ? c.filterVal(r) : String(c.val(r) ?? '');
           if (val !== fv) return false;
         } else {
-          const hay = normTxt(c.filterVal ? c.filterVal(r) : c.val(r));
-          if (!hay.includes(normTxt(fv))) return false;
+          const hay = c.filterVal ? c.filterVal(r) : c.val(r);
+          if (!matchesMultiFilter(hay, fv)) return false;
         }
       }
       return true;
     });
 
-    if (state.tableSort.key) {
-      const col = columns.find(c => c.key === state.tableSort.key);
-      if (col) {
-        const mul = state.tableSort.dir === 'desc' ? -1 : 1;
-        list = [...list].sort((a, b) => {
-          const va = col.sortVal ? col.sortVal(a) : col.val(a);
-          const vb = col.sortVal ? col.sortVal(b) : col.val(b);
-          if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * mul;
-          return String(va ?? '').localeCompare(String(vb ?? ''), 'es') * mul;
+    if (state.tableSorts.length) {
+      const activeCols = state.tableSorts
+        .map(s => ({ ...s, col: columns.find(c => c.key === s.key) }))
+        .filter(x => x.col);
+
+      if (activeCols.length) {
+        const decorated = list.map((r, idx) => ({
+          r,
+          idx,
+          tuples: activeCols.map(x => getSortTuple(r, x.col, x.key))
+        }));
+
+        decorated.sort((a, b) => {
+          for (let i = 0; i < activeCols.length; i++) {
+            const cmp = compareTuples(a.tuples[i], b.tuples[i], activeCols[i].key, activeCols[i].dir);
+            if (cmp !== 0) return cmp;
+          }
+          return a.idx - b.idx;
         });
+
+        list = decorated.map(d => d.r);
       }
     }
 
@@ -637,6 +749,32 @@ function renderExcelTable({ columns, rows, topHtml = '' }) {
       ? list.map(r => `<tr>${columns.map(c => `<td>${c.html ? c.html(r) : esc(c.val(r))}</td>`).join('')}</tr>`).join('')
       : `<tr><td colspan="${columns.length}">Sin resultados con estos filtros.</td></tr>`;
   }
+
+  document.getElementById('btnApplySort').onclick = () => {
+    const next = [];
+    for (let i = 0; i < 3; i++) {
+      const k = document.getElementById(`sortKey${i + 1}`)?.value || '';
+      const d = document.getElementById(`sortDir${i + 1}`)?.value || 'asc';
+      if (k && !next.some(s => s.key === k)) next.push({ key: k, dir: d });
+    }
+    state.tableSorts = next;
+    drawBody();
+  };
+
+  document.getElementById('btnEstiloDistPis').onclick = () => {
+    const next = [];
+    if (columns.some(c => c.key === 'pr')) next.push({ key: 'pr', dir: 'asc' });
+    if (columns.some(c => c.key === 'pis')) next.push({ key: 'pis', dir: 'asc' });
+    state.tableSorts = next;
+    syncSortPanelInputs();
+    drawBody();
+  };
+
+  document.getElementById('btnClearSort').onclick = () => {
+    state.tableSorts = [];
+    syncSortPanelInputs();
+    drawBody();
+  };
 
   document.getElementById('btnResetCols').onclick = () => {
     state.colFilters = {};
@@ -655,14 +793,21 @@ function renderExcelTable({ columns, rows, topHtml = '' }) {
   });
 
   container.querySelectorAll('[data-sort]').forEach(th => {
-    th.onclick = () => {
+    th.onclick = ev => {
       const key = th.dataset.sort;
-      if (state.tableSort.key === key) {
-        state.tableSort.dir = state.tableSort.dir === 'asc' ? 'desc' : 'asc';
+      const existingIdx = state.tableSorts.findIndex(s => s.key === key);
+      if (ev.shiftKey) {
+        if (existingIdx >= 0) {
+          state.tableSorts[existingIdx].dir = state.tableSorts[existingIdx].dir === 'asc' ? 'desc' : 'asc';
+        } else if (state.tableSorts.length < 3) {
+          state.tableSorts.push({ key, dir: 'asc' });
+        }
+      } else if (existingIdx === 0 && state.tableSorts.length === 1) {
+        state.tableSorts[0].dir = state.tableSorts[0].dir === 'asc' ? 'desc' : 'asc';
       } else {
-        state.tableSort.key = key;
-        state.tableSort.dir = 'asc';
+        state.tableSorts = [{ key, dir: 'asc' }];
       }
+      syncSortPanelInputs();
       drawBody();
     };
   });
@@ -684,11 +829,7 @@ function evalMinima(mark, ambito, umbralPct) {
   const esManual = /manual/i.test(String(mark.Crono || ''));
   const exigeElec = ambito === 'EST' || /electr/i.test(String(m.Notas || ''));
   if (esManual && exigeElec) {
-    return {
-      kind: 'bad',
-      badge: '<span class="badge bad">MANUAL excluido</span>',
-      meta: `Mín ${esc(m.Marca_Minima)}`
-    };
+    return { kind: 'bad', badge: '<span class="badge bad">MANUAL excluido</span>', meta: `Mín ${esc(m.Marca_Minima)}` };
   }
 
   const minCent = toNum(m.Cent_Minima);
@@ -698,26 +839,10 @@ function evalMinima(mark, ambito, umbralPct) {
   const diffCent = c - minCent;
   const diffTxt = fmtDiffCent(diffCent);
 
-  if (c <= minCent) {
-    return {
-      kind: 'ok',
-      badge: `<span class="badge ok">SUPERADA (${diffTxt})</span>`,
-      meta: `Mín ${esc(m.Marca_Minima)}`
-    };
-  }
+  if (c <= minCent) return { kind: 'ok', badge: `<span class="badge ok">SUPERADA (${diffTxt})</span>`, meta: `Mín ${esc(m.Marca_Minima)}` };
   const pct = (diffCent / minCent) * 100;
-  if (pct <= umbralPct) {
-    return {
-      kind: 'near',
-      badge: `<span class="badge near">Próxima (${diffTxt})</span>`,
-      meta: `Mín ${esc(m.Marca_Minima)}`
-    };
-  }
-  return {
-    kind: 'none',
-    badge: `<span class="badge">${diffTxt}</span>`,
-    meta: `Mín ${esc(m.Marca_Minima)}`
-  };
+  if (pct <= umbralPct) return { kind: 'near', badge: `<span class="badge near">Próxima (${diffTxt})</span>`, meta: `Mín ${esc(m.Marca_Minima)}` };
+  return { kind: 'none', badge: `<span class="badge">${diffTxt}</span>`, meta: `Mín ${esc(m.Marca_Minima)}` };
 }
 
 function matchAmbitoRecord(rawAmb, target) {
@@ -745,19 +870,13 @@ function matchesHolderName(holderRaw, qNorm) {
   const hTokens = holderNameTokens(holderRaw);
   const qTokens = holderNameTokens(qNorm);
   if (!hTokens.length || !qTokens.length) return false;
-
-  if (hTokens.every(t => qTokens.includes(t)) || qTokens.every(t => hTokens.includes(t))) {
-    return true;
-  }
+  if (hTokens.every(t => qTokens.includes(t)) || qTokens.every(t => hTokens.includes(t))) return true;
 
   const firstMatch = hTokens[0] === qTokens[0];
   const hSet = new Set(hTokens.slice(1));
   const qSet = new Set(qTokens.slice(1));
-  const sharedSurname = [...hSet].some(t => qSet.has(t));
-  if (firstMatch && sharedSurname) return true;
-
+  if (firstMatch && [...hSet].some(t => qSet.has(t))) return true;
   if (hTokens.length === 1 && qTokens.includes(hTokens[0])) return true;
-
   return false;
 }
 
@@ -989,10 +1108,10 @@ function renderFilters() {
             { key: 'pr', label: 'Prueba', val: r => r.Prueba, filterable: true },
             { key: 'pis', label: 'Piscina', val: r => normPiscina(r.Piscina), filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todas' }, { value: '25m', label: '25m' }, { value: '50m', label: '50m' }] },
             { key: 'marca', label: 'Mejor marca', val: r => r.Marca, sortVal: r => toNum(r.Cent), html: r => `<strong>${esc(r.Marca)}</strong>` },
-            { key: 'ce', label: 'Posición\nCV Edad', val: r => r._rk.cvEdad, sortVal: r => toNum(r._rk.cvEdad) || 99999 },
-            { key: 'ci', label: 'Posición\nCV 2012+13', val: r => r._rk.cvInf, sortVal: r => toNum(r._rk.cvInf) || 99999 },
-            { key: 'ee', label: 'Posición\nESP Edad', val: r => r._rk.espEdad, sortVal: r => toNum(r._rk.espEdad) || 99999 },
-            { key: 'ei', label: 'Posición\nESP 2012+13', val: r => r._rk.espInf, sortVal: r => toNum(r._rk.espInf) || 99999 },
+            { key: 'ce', label: 'Posición\nCV Edad', val: r => r._rk.cvEdad, sortVal: r => toNum(r._rk.cvEdad) || 99999, html: r => formatRankBadgeHtml(r._rk.cvEdad) },
+            { key: 'ci', label: 'Posición\nCV 2012+13', val: r => r._rk.cvInf, sortVal: r => toNum(r._rk.cvInf) || 99999, html: r => formatRankBadgeHtml(r._rk.cvInf) },
+            { key: 'ee', label: 'Posición\nESP Edad', val: r => r._rk.espEdad, sortVal: r => toNum(r._rk.espEdad) || 99999, html: r => formatRankBadgeHtml(r._rk.espEdad) },
+            { key: 'ei', label: 'Posición\nESP 2012+13', val: r => r._rk.espInf, sortVal: r => toNum(r._rk.espInf) || 99999, html: r => formatRankBadgeHtml(r._rk.espInf) },
             { key: 'aqua', label: 'AQUA', val: r => r._aqua || '-', sortVal: r => r._aqua, filterable: true },
             { key: 'crono', label: 'Crono', val: r => r.Crono, filterable: true },
             { key: 'fec', label: 'Fecha', val: r => r._fec, filterable: true },
@@ -1486,7 +1605,7 @@ function buildPrintArea() {
   });
 
   const clone = resultsCard.cloneNode(true);
-  clone.querySelectorAll('#btnResetCols, .th-filter, .sort-arrow').forEach(el => el.remove());
+  clone.querySelectorAll('#btnResetCols, .sort-panel, .th-filter, .sort-arrow').forEach(el => el.remove());
 
   const imgVisible = selector => {
     const img = document.querySelector(selector);
