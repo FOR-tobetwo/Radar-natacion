@@ -33,10 +33,9 @@
     .topbar-inner {
       max-width: 1380px;
       margin: 0 auto;
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) auto minmax(220px, 1fr);
       align-items: center;
-      justify-content: space-between;
       gap: 14px;
     }
 
@@ -50,13 +49,6 @@
       font-size: 13px;
       opacity: 0.92;
       margin-top: 3px;
-    }
-
-    .topbar-inner {
-      display: grid;
-      grid-template-columns: minmax(220px, 1fr) auto minmax(220px, 1fr);
-      align-items: center;
-      gap: 14px;
     }
 
     .logos-bar {
@@ -229,6 +221,21 @@
     .tabs button.cache-btn:hover {
       background: #e2e8f0;
       color: #0f172a;
+    }
+
+    .tabs button.pdf-btn {
+      margin-left: auto;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #eff6ff;
+      color: var(--navy);
+      border-color: #93c5fd;
+      border-radius: 8px;
+    }
+
+    .tabs button.pdf-btn:hover {
+      background: #dbeafe;
     }
 
     .controls {
@@ -405,6 +412,163 @@
       font-size: 12.5px;
       color: var(--muted);
     }
+
+    #printArea {
+      display: none;
+    }
+
+    @media print {
+      @page {
+        size: A4 landscape;
+        margin: 8mm;
+      }
+
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      body > *:not(#printArea) {
+        display: none !important;
+      }
+
+      #printArea {
+        display: block !important;
+        width: 100%;
+      }
+
+      .print-header {
+        background: linear-gradient(90deg, var(--navy), var(--navy-2)) !important;
+        color: #ffffff !important;
+        padding: 10px 14px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 10px;
+      }
+
+      .print-header h1 {
+        margin: 0;
+        font-size: 17px;
+        line-height: 1.2;
+      }
+
+      .print-header .sub {
+        font-size: 11.5px;
+        opacity: 0.92;
+        margin-top: 2px;
+      }
+
+      .print-logos {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .print-logo-box {
+        background: rgba(255, 255, 255, 0.16);
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        border-radius: 6px;
+        padding: 4px 8px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .print-logo-box.sponsor {
+        background: #ffffff !important;
+        color: #1e3a8a !important;
+        border-color: #cbd5e1;
+        font-size: 9.5px;
+        font-weight: 800;
+        line-height: 1.1;
+      }
+
+      .print-logo-box img {
+        height: 26px;
+        width: auto;
+        object-fit: contain;
+        display: block;
+      }
+
+      .print-meta-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 10px;
+        font-size: 11px;
+        color: #334155;
+        margin-bottom: 8px;
+      }
+
+      .print-meta-row strong {
+        color: #0f172a;
+        font-size: 13px;
+      }
+
+      #printArea .controls,
+      #printArea .th-filter,
+      #printArea .sort-arrow {
+        display: none !important;
+      }
+
+      #printArea .table-wrap {
+        overflow: visible !important;
+        border: 1px solid #94a3b8;
+        border-radius: 6px;
+      }
+
+      #printArea table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 8.5px;
+        table-layout: auto;
+      }
+
+      #printArea thead {
+        display: table-header-group;
+      }
+
+      #printArea th,
+      #printArea td {
+        padding: 4px 5px;
+        border: 1px solid #cbd5e1;
+        position: static !important;
+        word-break: break-word;
+      }
+
+      #printArea th {
+        background: #f1f5f9 !important;
+        color: #0f172a !important;
+      }
+
+      #printArea tr,
+      #printArea .top3-card,
+      #printArea .holder-box {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      #printArea .top3-list {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .print-footer {
+        margin-top: 12px;
+        padding-top: 8px;
+        border-top: 1px solid #cbd5e1;
+        text-align: center;
+        font-style: italic;
+        font-size: 10px;
+        color: #64748b;
+        break-inside: avoid;
+      }
+    }
   </style>
 </head>
 <body>
@@ -445,6 +609,7 @@
         <button data-view="top3" type="button">5. Tops CESA</button>
         <button data-view="relevos" type="button">6. Relevos Club</button>
         <button data-view="historicos" type="button">7. Históricos nadador</button>
+        <button id="btnPrintPdf" class="pdf-btn" type="button" title="Exportar resultados visibles a PDF">Exportar PDF</button>
       </div>
       <div id="status" class="empty" style="padding:2px 0 0;">Listo.</div>
     </section>
@@ -460,6 +625,8 @@
     Está web de consultas ha sido creada, SIN ÁNIMO DE LUCRO, por un padre cansado de buscar datos de nadadores del club en pdfs de federaciones, listados y aplicaciones de natación, espero que os sea útil.
   </footer>
 
-  <script src="./app.js?v=20261227j" defer></script>
+  <div id="printArea" aria-hidden="true"></div>
+
+  <script src="./app.js?v=20261228pdf" defer></script>
 </body>
 </html>
