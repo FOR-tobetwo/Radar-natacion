@@ -81,29 +81,17 @@ const fmtDiffCent = diff => {
   return `${sign}${fmtCent(Math.abs(n))}`;
 };
 
+// Sin zonas horarias: lee directamente DD/MM/YYYY, D/MM/YYYY o YYYY-MM-DD
 function parseFechaMs(val) {
   const raw = String(val ?? '').trim();
   if (!raw) return null;
-  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const iso = raw.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
   if (iso) return Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
   const es = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
   if (es) return Date.UTC(Number(es[3]), Number(es[2]) - 1, Number(es[1]));
-  // Si viene en formato ISO con zona horaria (ej. Sheets/Apps Script), extraer fecha en Europe/Madrid
   const d = new Date(raw);
   if (Number.isNaN(d.getTime())) return null;
-  if (/T.*(Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
-    const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Europe/Madrid',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    }).formatToParts(d);
-    const y = Number(parts.find(p => p.type === 'year')?.value);
-    const m = Number(parts.find(p => p.type === 'month')?.value);
-    const day = Number(parts.find(p => p.type === 'day')?.value);
-    if (y && m && day) return Date.UTC(y, m - 1, day);
-  }
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
 function isoInputToUtcMs(yyyyMmDd) {
@@ -113,43 +101,44 @@ function isoInputToUtcMs(yyyyMmDd) {
   return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 }
 
+// Formatea fecha española sin desplazamientos; si es 1/01 o 01/01 devuelve el año YYYY
 function fmtFechaDato(val) {
   const raw = String(val ?? '').trim();
   if (!raw) return '';
-  const esMatch = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-  if (esMatch) {
-    const dd = esMatch[1].padStart(2, '0');
-    const mm = esMatch[2].padStart(2, '0');
-    const yyyy = esMatch[3];
+  const es = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  if (es) {
+    const dd = es[1].padStart(2, '0');
+    const mm = es[2].padStart(2, '0');
+    const yyyy = es[3];
     if (dd === '01' && mm === '01') return yyyy;
     return `${dd}/${mm}/${yyyy}`;
   }
-  const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (isoMatch) {
-    const [, yyyy, mm, dd] = isoMatch;
+  const iso = raw.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+  if (iso) {
+    const yyyy = iso[1];
+    const mm = iso[2].padStart(2, '0');
+    const dd = iso[3].padStart(2, '0');
     if (dd === '01' && mm === '01') return yyyy;
     return `${dd}/${mm}/${yyyy}`;
   }
-  const ms = parseFechaMs(raw);
-  if (ms === null) return raw;
-  const d = new Date(ms);
-  const dd = String(d.getUTCDate()).padStart(2, '0');
-  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const yyyy = d.getUTCFullYear();
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return raw;
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = String(d.getFullYear());
   if (dd === '01' && mm === '01') return yyyy;
   return `${dd}/${mm}/${yyyy}`;
 }
 
-// Solo para la columna "Récords vigentes": devuelve YYYY respetando la fecha real sin restar 1 año
+// Solo para la columna "Récords vigentes": devuelve YYYY leyendo el texto directo sin zona horaria
 function fmtAnioRecord(val) {
+  if (val instanceof Date) return String(val.getFullYear());
   const raw = String(val ?? '').trim();
   if (!raw) return '-';
-  const esMatch = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-  if (esMatch) return esMatch[3];
-  const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (isoMatch) return isoMatch[1];
-  const ms = parseFechaMs(raw);
-  if (ms !== null) return String(new Date(ms).getUTCFullYear());
+  const es = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  if (es) return es[3];
+  const iso = raw.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+  if (iso) return iso[1];
   const yr = raw.match(/\b(19|20)\d{2}\b/);
   return yr ? yr[0] : raw;
 }
@@ -157,8 +146,10 @@ function fmtAnioRecord(val) {
 function anioFechaMark(mark) {
   const raw = String(mark?.Fecha ?? mark?.fecha ?? '').trim();
   if (raw) {
-    const ms = parseFechaMs(raw);
-    if (ms !== null) return new Date(ms).getUTCFullYear();
+    const es = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+    if (es) return Number(es[3]);
+    const iso = raw.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+    if (iso) return Number(iso[1]);
     const yrMatch = raw.match(/\b(20\d{2})\b/);
     if (yrMatch) return Number(yrMatch[1]);
   }
@@ -207,7 +198,6 @@ function fmtFechaHoraEs(isoStr) {
   const d = new Date(isoStr);
   if (Number.isNaN(d.getTime())) return String(isoStr || '');
   return d.toLocaleString('es-ES', {
-    timeZone: 'Europe/Madrid',
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -1544,7 +1534,6 @@ if (btnClearCache) {
 renderFilters();
 loadTab('meta').then(renderMetaBar).catch(() => {});
 preloadForFilters();
-
 
 const VIEW_MODE_KEY = 'radar_natacion_view_mode';
 function applyViewMode(mode) {
