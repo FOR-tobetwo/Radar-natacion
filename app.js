@@ -519,9 +519,9 @@ function calcFourRanksFast(mark, rankIndex) {
 function formatRankBadgeHtml(val) {
   const n = Number(String(val ?? '').trim());
   const txt = esc(val ?? '-');
-  if (n === 1) return `<span class="rank-medal rank-1">🥇 ${txt}</span>`;
-  if (n === 2) return `<span class="rank-medal rank-2">🥈 ${txt}</span>`;
-  if (n === 3) return `<span class="rank-medal rank-3">🥉 ${txt}</span>`;
+  if (n === 1) return `<span class="rank-medal rank-1">${txt}</span>`;
+  if (n === 2) return `<span class="rank-medal rank-2">${txt}</span>`;
+  if (n === 3) return `<span class="rank-medal rank-3">${txt}</span>`;
   return txt;
 }
 
