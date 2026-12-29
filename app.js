@@ -522,6 +522,7 @@ function formatRankBadgeHtml(val) {
   if (n === 1) return `<span class="rank-medal rank-1">${txt}</span>`;
   if (n === 2) return `<span class="rank-medal rank-2">${txt}</span>`;
   if (n === 3) return `<span class="rank-medal rank-3">${txt}</span>`;
+  if (n > 0 && n <= 10) return `<span class="rank-top10">${txt}</span>`;
   return txt;
 }
 
@@ -613,7 +614,7 @@ function renderExcelTable({ columns, rows, topHtml = '' }) {
     const labelHtml = c.labelHtml
       ? c.labelHtml
       : esc(c.label).replace(/\n/g, '<br />');
-    return `<th>
+    return `<th${c.align ? ` style="text-align:${c.align}"` : ''}>
       <div class="th-sort" data-sort="${esc(c.key)}">${labelHtml}<span class="sort-arrow"></span></div>
       ${filterHtml}
     </th>`;
@@ -746,7 +747,7 @@ function renderExcelTable({ columns, rows, topHtml = '' }) {
     updateArrows();
 
     tbodyEl.innerHTML = list.length
-      ? list.map(r => `<tr>${columns.map(c => `<td>${c.html ? c.html(r) : esc(c.val(r))}</td>`).join('')}</tr>`).join('')
+      ? list.map(r => `<tr>${columns.map(c => `<td${c.align ? ` style="text-align:${c.align}"` : ''}>${c.html ? c.html(r) : esc(c.val(r))}</td>`).join('')}</tr>`).join('')
       : `<tr><td colspan="${columns.length}">Sin resultados con estos filtros.</td></tr>`;
   }
 
@@ -1108,10 +1109,10 @@ function renderFilters() {
             { key: 'pr', label: 'Prueba', val: r => r.Prueba, filterable: true },
             { key: 'pis', label: 'Piscina', val: r => normPiscina(r.Piscina), filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todas' }, { value: '25m', label: '25m' }, { value: '50m', label: '50m' }] },
             { key: 'marca', label: 'Mejor marca', val: r => r.Marca, sortVal: r => toNum(r.Cent), html: r => `<strong>${esc(r.Marca)}</strong>` },
-            { key: 'ce', label: 'Posición\nCV Edad', val: r => r._rk.cvEdad, sortVal: r => toNum(r._rk.cvEdad) || 99999, html: r => formatRankBadgeHtml(r._rk.cvEdad) },
-            { key: 'ci', label: 'Posición\nCV 2012+13', val: r => r._rk.cvInf, sortVal: r => toNum(r._rk.cvInf) || 99999, html: r => formatRankBadgeHtml(r._rk.cvInf) },
-            { key: 'ee', label: 'Posición\nESP Edad', val: r => r._rk.espEdad, sortVal: r => toNum(r._rk.espEdad) || 99999, html: r => formatRankBadgeHtml(r._rk.espEdad) },
-            { key: 'ei', label: 'Posición\nESP 2012+13', val: r => r._rk.espInf, sortVal: r => toNum(r._rk.espInf) || 99999, html: r => formatRankBadgeHtml(r._rk.espInf) },
+            { key: 'ce', align: 'center', label: 'Posición\nCV Edad', val: r => r._rk.cvEdad, sortVal: r => toNum(r._rk.cvEdad) || 99999, html: r => formatRankBadgeHtml(r._rk.cvEdad) },
+            { key: 'ci', align: 'center', label: 'Posición\nCV 2012+13', val: r => r._rk.cvInf, sortVal: r => toNum(r._rk.cvInf) || 99999, html: r => formatRankBadgeHtml(r._rk.cvInf) },
+            { key: 'ee', align: 'center', label: 'Posición\nESP Edad', val: r => r._rk.espEdad, sortVal: r => toNum(r._rk.espEdad) || 99999, html: r => formatRankBadgeHtml(r._rk.espEdad) },
+            { key: 'ei', align: 'center', label: 'Posición\nESP 2012+13', val: r => r._rk.espInf, sortVal: r => toNum(r._rk.espInf) || 99999, html: r => formatRankBadgeHtml(r._rk.espInf) },
             { key: 'aqua', label: 'AQUA', val: r => r._aqua || '-', sortVal: r => r._aqua, filterable: true },
             { key: 'crono', label: 'Crono', val: r => r.Crono, filterable: true },
             { key: 'fec', label: 'Fecha', val: r => r._fec, filterable: true },
@@ -1280,7 +1281,7 @@ function renderFilters() {
               <div class="top3-head"><h4>${esc(prueba)}</h4><span class="top3-pis">${esc(piscLabel)}</span></div>
               ${top3.map((x, i) => `
                 <div class="top3-row">
-                  <span>${medals[i] || `${i + 1}.`}</span>
+                  <span class="top3-pos">${formatRankBadgeHtml(i + 1)}</span>
                   <div>
                     <strong>${esc(x.Nadador)}</strong>
                     <span class="top3-club">${esc(canonicalClubName(x.Club) || x.Club)} · ${esc(x.Anio)} · ${esc(normPiscina(x.Piscina))}</span>
