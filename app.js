@@ -225,12 +225,21 @@ function fmtFechaHoraEs(isoStr) {
   });
 }
 
+function confirmHeavyQuery(message) {
+  try {
+    return window.confirm(message);
+  } catch {
+    return true;
+  }
+}
+
 function setStatus(msg, isError = false, isBusy = false) {
   const el = document.getElementById('status');
   if (!el) return;
+  const isWaitWarning = isError || isBusy || /espera|cargando|accediendo/i.test(String(msg || ''));
   el.textContent = msg;
-  el.style.color = isError ? '#991b1b' : (isBusy ? '#1e3a8a' : '#334155');
-  el.style.fontWeight = isBusy ? '700' : '400';
+  el.style.color = isWaitWarning ? '#b91c1c' : '#334155';
+  el.style.fontWeight = isWaitWarning ? '700' : '400';
 }
 
 async function yieldToPaint(msg = 'ESPERA, accediendo a la información…', showResultsPlaceholder = false) {
@@ -1130,6 +1139,12 @@ function renderFilters() {
         const amb = document.getElementById('selAmb').value;
         const clubRaw = document.getElementById('qClub')?.value || '';
         const q = normTxt(document.getElementById('qNad').value);
+        if (amb === 'ESP' && !q && !String(clubRaw || '').trim()) {
+          const ok = confirmHeavyQuery(
+            'Vas a consultar TODO el ranking nacional (ESP) sin filtrar por nadador ni club. Esto implica un volumen muy alto de datos y puede tardar un rato. ¿Quieres continuar?'
+          );
+          if (!ok) { setStatus('Consulta cancelada.'); return; }
+        }
         const pool = poolByAmb(amb);
         const filtered = pool.filter(r =>
           matchesSelectedClub(r, clubRaw, clubApiMap) &&
@@ -1381,6 +1396,12 @@ function renderFilters() {
         const amb = document.getElementById('selAmb').value;
         const clubRaw = document.getElementById('qClub')?.value || '';
         const qRaw = document.getElementById('rNad').value.trim();
+        if (amb === 'ESP' && !qRaw && !String(clubRaw || '').trim()) {
+          const ok = confirmHeavyQuery(
+            'Vas a analizar TODO el pool nacional (ESP) con mínimas y récords sin filtrar por nadador ni club. Tardará un rato largo. ¿Quieres continuar?'
+          );
+          if (!ok) { setStatus('Análisis cancelado.'); return; }
+        }
         const q = normTxt(qRaw);
         const edad = document.getElementById('rEdad').value;
         const umbral = getUmbralPct();
@@ -1557,6 +1578,12 @@ function renderFilters() {
         const clubRaw = document.getElementById('qClub')?.value || '';
         const edad = document.getElementById('nEdad').value;
         const sex = document.getElementById('nSex').value;
+        if (amb === 'ESP' && !String(clubRaw || '').trim() && sex === 'ALL') {
+          const ok = confirmHeavyQuery(
+            'Vas a calcular las listas globales de Nacional (ESP) para todos los sexos sin filtrar por club. Puede tardar un rato. ¿Quieres continuar?'
+          );
+          if (!ok) { setStatus('Cálculo cancelado.'); return; }
+        }
         const modo = document.getElementById('nModo').value;
         const pisFilter = document.getElementById('nPis').value;
         const cupo = Math.max(0, Number(document.getElementById('nCupo')?.value || 0));
@@ -1792,6 +1819,12 @@ function renderFilters() {
         await ensureTabs(['esp', 'cv']);
         const amb = document.getElementById('selAmb').value;
         const q = normTxt(document.getElementById('hNad').value);
+        if (amb === 'ESP' && !q) {
+          const ok = confirmHeavyQuery(
+            'Vas a cargar TODO el histórico nacional (ESP) sin filtrar por nadador. Esto puede tardar bastante tiempo. ¿Quieres continuar?'
+          );
+          if (!ok) { setStatus('Consulta cancelada.'); return; }
+        }
         const rows = poolByAmb(amb)
           .filter(r => !q || normTxt(r.Nadador).includes(q))
           .map(r => ({ ...r, _ms: parseFechaMs(r.Fecha) ?? 0, _fec: fmtFechaDato(r.Fecha), _lugar: getLugar(r), _aqua: getAqua(r) }))
