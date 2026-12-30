@@ -1359,7 +1359,13 @@ function renderFilters() {
         </label>
         <datalist id="dlNadadores"></datalist>
         ${CLUB_INPUT_HTML}
-        <label><input type="checkbox" id="rSoloAut" /> Solo especialidades con mínima AUT superada</label>
+        <select id="rEdad">
+          <option value="ALL">2012+2013</option>
+          <option value="2012">2012 (15 años)</option>
+          <option value="2013">2013 (14 años)</option>
+        </select>
+        <label><input type="checkbox" id="rSoloAut" /> Solo mínima AUT superada</label>
+        <label><input type="checkbox" id="rSoloEst" /> Solo mínima Nacional superada</label>
         <button class="primary" id="btnGo">Analizar</button>
       </div>`;
     populateDatalists();
@@ -1376,12 +1382,15 @@ function renderFilters() {
         const clubRaw = document.getElementById('qClub')?.value || '';
         const qRaw = document.getElementById('rNad').value.trim();
         const q = normTxt(qRaw);
+        const edad = document.getElementById('rEdad').value;
         const umbral = getUmbralPct();
         const soloAut = document.getElementById('rSoloAut').checked;
+        const soloEst = document.getElementById('rSoloEst').checked;
 
         const filtered = poolByAmb(amb).filter(r =>
           matchesSelectedClub(r, clubRaw, clubApiMap) &&
-          (!q || normTxt(r.Nadador).includes(q))
+          (!q || normTxt(r.Nadador).includes(q)) &&
+          (edad === 'ALL' || String(r.Anio) === edad)
         );
         const marks = bestMarkPerAthlete(filtered).map(m => ({
           ...m,
@@ -1391,7 +1400,7 @@ function renderFilters() {
           _aqua: getAqua(m),
           _lugar: getLugar(m),
           _fec: fmtFechaDato(m.Fecha)
-        })).filter(m => !soloAut || m._aut.kind === 'ok');
+        })).filter(m => (!soloAut || m._aut.kind === 'ok') && (!soloEst || m._est.kind === 'ok'));
 
         const heldRecs = getRecordsOstentadosPorNadador(q, marks);
         const recsLoaded = (state.mem.records || []).length;
