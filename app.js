@@ -110,7 +110,8 @@ function parseFechaMs(val) {
   if (iso) return Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
   const es = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
   if (es) return Date.UTC(Number(es[3]), Number(es[2]) - 1, Number(es[1]));
-  const d = new Date(raw);
+  const cleaned = raw.replace(/\s+GMT.*$/i, '').trim();
+  const d = new Date(cleaned || raw);
   if (Number.isNaN(d.getTime())) return null;
   return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
 }
@@ -141,7 +142,8 @@ function fmtFechaDato(val) {
     if (dd === '01' && mm === '01') return yyyy;
     return `${dd}/${mm}/${yyyy}`;
   }
-  const d = new Date(raw);
+  const cleaned = raw.replace(/\s+GMT.*$/i, '').trim();
+  const d = new Date(cleaned || raw);
   if (Number.isNaN(d.getTime())) return raw;
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -1180,7 +1182,8 @@ function renderFilters() {
           _rk: calcFourRanksFast(r, rankIndex),
           _lugar: getLugar(r),
           _aqua: getAqua(r),
-          _fec: fmtFechaDato(r.Fecha)
+          _fec: fmtFechaDato(r.Fecha),
+          _ms: parseFechaMs(r.Fecha) ?? 0
         }));
         if (!bestRows.length) {
           document.getElementById('resultsCard').innerHTML = '<div class="empty">Sin coincidencias.</div>';
@@ -1202,7 +1205,7 @@ function renderFilters() {
             { key: 'ei', align: 'center', label: 'Posición\nESP 2012+13', val: r => r._rk.espInf, sortVal: r => toNum(r._rk.espInf) || 99999, html: r => formatRankBadgeHtml(r._rk.espInf) },
             { key: 'aqua', label: 'AQUA', val: r => r._aqua || '-', sortVal: r => r._aqua, filterable: true },
             { key: 'crono', label: 'Crono', val: r => r.Crono, filterable: true },
-            { key: 'fec', nowrap: true, label: 'Fecha', val: r => r._fec, filterable: true },
+            { key: 'fec', nowrap: true, label: 'Fecha', val: r => r._fec, sortVal: r => r._ms ?? (parseFechaMs(r.Fecha) ?? 0), filterable: true },
             { key: 'lugar', label: 'Lugar', val: r => r._lugar, filterable: true }
           ]
         });
