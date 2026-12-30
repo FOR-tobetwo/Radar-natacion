@@ -592,7 +592,7 @@ function matchesMultiFilter(hayRaw, filterRaw) {
   return terms.some(term => hay.includes(term));
 }
 
-function renderExcelTable({ columns, rows, topHtml = '' }) {
+function renderExcelTable({ columns, rows, topHtml = '', summaryFn = null, pageSize = 250 }) {
   const container = document.getElementById('resultsCard');
   state.colFilters = {};
   state.tableSorts = [];
@@ -638,11 +638,31 @@ function renderExcelTable({ columns, rows, topHtml = '' }) {
     <div class="controls" style="margin-bottom:8px;">
       <button class="ghost" id="btnResetCols" type="button">Limpiar filtros de columnas</button>
       <span id="rowCountLabel" style="font-size:12px;color:#64748b">0 filas</span>
+      <span id="summaryLabel" style="font-size:12px;color:#334155"></span>
+      <button class="ghost" id="btnShowMore" type="button" style="display:none;">Mostrar siguientes 250</button>
+      <button class="ghost" id="btnShowAll" type="button" style="display:none;">Mostrar todas</button>
     </div>
     <div class="table-wrap"><table><thead>${thead}</thead><tbody id="excelTbody"></tbody></table></div>`;
 
   const tbodyEl = document.getElementById('excelTbody');
   const countEl = document.getElementById('rowCountLabel');
+  const summaryEl = document.getElementById('summaryLabel');
+  const btnMore = document.getElementById('btnShowMore');
+  const btnAll = document.getElementById('btnShowAll');
+  let shownLimit = pageSize;
+
+  if (btnMore) {
+    btnMore.onclick = () => {
+      shownLimit = (shownLimit ?? rows.length) + pageSize;
+      drawBody();
+    };
+  }
+  if (btnAll) {
+    btnAll.onclick = () => {
+      shownLimit = null;
+      drawBody();
+    };
+  }
 
   function syncSortPanelInputs() {
     for (let i = 0; i < 3; i++) {
@@ -743,15 +763,40 @@ function renderExcelTable({ columns, rows, topHtml = '' }) {
       }
     }
 
-    if (countEl) countEl.textContent = `${list.length} filas`;
+    const total = list.length;
+    const limit = shownLimit ?? total;
+    const visibleList = list.slice(0, limit);
+
+    if (countEl) {
+      countEl.textContent = total > visibleList.length
+        ? `Mostrando ${visibleList.length} de ${total} filas`
+        : `${total} filas`;
+    }
+    if (summaryEl) {
+      summaryEl.textContent = typeof summaryFn === 'function' ? summaryFn(list) : '';
+    }
+    if (btnMore && btnAll) {
+      const remaining = total - visibleList.length;
+      if (remaining > 0) {
+        const step = Math.min(pageSize, remaining);
+        btnMore.textContent = `Mostrar siguientes ${step}`;
+        btnMore.style.display = '';
+        btnAll.textContent = `Mostrar todas (${total})`;
+        btnAll.style.display = '';
+      } else {
+        btnMore.style.display = 'none';
+        btnAll.style.display = 'none';
+      }
+    }
     updateArrows();
 
-    tbodyEl.innerHTML = list.length
-      ? list.map(r => `<tr>${columns.map(c => `<td${c.align ? ` style="text-align:${c.align}"` : ''}>${c.html ? c.html(r) : esc(c.val(r))}</td>`).join('')}</tr>`).join('')
+    tbodyEl.innerHTML = visibleList.length
+      ? visibleList.map(r => `<tr>${columns.map(c => `<td${c.align ? ` style="text-align:${c.align}"` : ''}>${c.html ? c.html(r) : esc(c.val(r))}</td>`).join('')}</tr>`).join('')
       : `<tr><td colspan="${columns.length}">Sin resultados con estos filtros.</td></tr>`;
   }
 
   document.getElementById('btnApplySort').onclick = () => {
+    shownLimit = pageSize;
     const next = [];
     for (let i = 0; i < 3; i++) {
       const k = document.getElementById(`sortKey${i + 1}`)?.value || '';
@@ -763,6 +808,7 @@ function renderExcelTable({ columns, rows, topHtml = '' }) {
   };
 
   document.getElementById('btnEstiloDistPis').onclick = () => {
+    shownLimit = pageSize;
     const next = [];
     if (columns.some(c => c.key === 'pr')) next.push({ key: 'pr', dir: 'asc' });
     if (columns.some(c => c.key === 'pis')) next.push({ key: 'pis', dir: 'asc' });
@@ -772,12 +818,14 @@ function renderExcelTable({ columns, rows, topHtml = '' }) {
   };
 
   document.getElementById('btnClearSort').onclick = () => {
+    shownLimit = pageSize;
     state.tableSorts = [];
     syncSortPanelInputs();
     drawBody();
   };
 
   document.getElementById('btnResetCols').onclick = () => {
+    shownLimit = pageSize;
     state.colFilters = {};
     container.querySelectorAll('[data-col-filter]').forEach(el => {
       el.value = el.tagName === 'SELECT' ? 'ALL' : '';
@@ -788,6 +836,7 @@ function renderExcelTable({ columns, rows, topHtml = '' }) {
   container.querySelectorAll('[data-col-filter]').forEach(el => {
     const handler = () => {
       state.colFilters[el.dataset.colFilter] = el.value;
+      shownLimit = pageSize;
       drawBody();
     };
     el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', handler);
@@ -1087,7 +1136,7 @@ function renderFilters() {
           (!q || normTxt(r.Nadador).includes(q))
         );
         const rankIndex = getCachedRankIndex();
-        const bestRows = bestMarkPerAthlete(filtered).slice(0, 250).map(r => ({
+        const bestRows = bestMarkPerAthlete(filtered).map(r => ({
           ...r,
           Club: canonicalClubName(r.Club) || r.Club,
           _rk: calcFourRanksFast(r, rankIndex),
@@ -1334,7 +1383,7 @@ function renderFilters() {
           matchesSelectedClub(r, clubRaw, clubApiMap) &&
           (!q || normTxt(r.Nadador).includes(q))
         );
-        const marks = bestMarkPerAthlete(filtered).slice(0, 250).map(m => ({
+        const marks = bestMarkPerAthlete(filtered).map(m => ({
           ...m,
           _aut: evalMinima(m, 'AUT', umbral),
           _est: evalMinima(m, 'EST', umbral),
@@ -1358,6 +1407,12 @@ function renderFilters() {
         renderExcelTable({
           topHtml: holderBanner,
           rows: marks,
+          summaryFn: list => {
+            const autOk = list.filter(x => x._aut?.kind === 'ok').length;
+            const estOk = list.filter(x => x._est?.kind === 'ok').length;
+            const estManual = list.filter(x => x._est?.kind === 'bad').length;
+            return `· AUT superada: ${autOk} · EST superada: ${estOk} · EST manual excluido: ${estManual}`;
+          },
           columns: [
             { key: 'nad', label: 'Nadador', val: r => `${r.Nadador} (${r.Anio})`, filterable: true, html: r => `${esc(r.Nadador)} <span style="color:#64748b">(${esc(r.Anio)})</span>` },
             { key: 'pr', label: 'Prueba', val: r => `${r.Prueba} · ${normPiscina(r.Piscina)}`, filterable: true },
@@ -1411,7 +1466,7 @@ function renderFilters() {
           matchesSelectedClub(r, clubRaw, clubApiMap) &&
           (!q || normTxt(r.Nadador).includes(q))
         );
-        const rows = bestMarkPerAthlete(filtered).slice(0, 250).map(r => ({
+        const rows = bestMarkPerAthlete(filtered).map(r => ({
           ...r,
           _st: evalMinima(r, 'AUT', umbral),
           _aqua: getAqua(r),
@@ -1528,7 +1583,7 @@ function renderFilters() {
             normPiscina(a.Piscina).localeCompare(normPiscina(b.Piscina), 'es') ||
             (a._ms - b._ms)
           )
-          .slice(0, 500);
+          ;
 
         if (!rows.length) {
           document.getElementById('resultsCard').innerHTML = '<div class="empty">Sin registros históricos para ese filtro.</div>';
