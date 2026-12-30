@@ -1466,8 +1466,8 @@ function renderFilters() {
             return `· AUT superada: ${autOk} · EST superada: ${estOk} · EST manual excluido: ${estManual}`;
           },
           columns: [
-            { key: 'nad', label: 'Nadador', val: r => `${r.Nadador} (${r.Anio})`, filterable: true, html: r => `${esc(r.Nadador)} <span style="color:#64748b">(${esc(r.Anio)})</span>` },
-            { key: 'pr', label: 'Prueba', val: r => `${r.Prueba} · ${normPiscina(r.Piscina)}`, filterable: true },
+            { key: 'nad', label: 'Nadador', val: r => `${r.Nadador} (${r.Anio})`, filterable: true, html: r => `<span class="cell-nad-wrap">${esc(r.Nadador)}<span class="cell-nad-year">${esc(r.Anio)}</span></span>` },
+            { key: 'pr', label: 'Prueba', val: r => `${r.Prueba} · ${normPiscina(r.Piscina)}`, filterable: true, html: r => `<span class="cell-pr-wrap">${esc(r.Prueba)}<span class="cell-pr-pis">${esc(normPiscina(r.Piscina))}</span></span>` },
             { key: 'marca', label: 'Marca', val: r => r.Marca, sortVal: r => toNum(r.Cent), html: r => `<strong>${esc(r.Marca)}</strong> <span style="color:#64748b">(${esc(r.Crono)})</span>` },
             { key: 'aqua', label: 'AQUA', val: r => r._aqua || '-', sortVal: r => r._aqua, filterable: true },
             { key: 'fec', nowrap: true, label: 'Fecha', val: r => r._fec, filterable: true },
@@ -1933,6 +1933,22 @@ function buildPrintArea() {
   clone.querySelectorAll('table').forEach(tbl => {
     const ths = [...tbl.querySelectorAll('thead th')];
     const lugarIdx = ths.findIndex(th => /lugar/i.test(th.textContent || ''));
+    const nadIdx = ths.findIndex(th => /nadador/i.test(th.textContent || ''));
+    if (nadIdx >= 0) {
+      ths[nadIdx].classList.add('col-nad');
+      tbl.querySelectorAll('tbody tr').forEach(tr => {
+        const td = tr.children[nadIdx];
+        if (td) td.classList.add('col-nad');
+      });
+    }
+    const prIdx = ths.findIndex(th => /^\s*prueba\b/i.test(th.textContent || ''));
+    if (prIdx >= 0) {
+      ths[prIdx].classList.add('col-pr');
+      tbl.querySelectorAll('tbody tr').forEach(tr => {
+        const td = tr.children[prIdx];
+        if (td) td.classList.add('col-pr');
+      });
+    }
     if (lugarIdx >= 0) {
       ths[lugarIdx].classList.add('col-lugar');
       tbl.querySelectorAll('tbody tr').forEach(tr => {
