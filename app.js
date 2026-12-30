@@ -244,7 +244,10 @@ function confirmHeavyQuery(message = HEAVY_QUERY_MSG) {
       cancelBtn.removeEventListener('click', onCancel);
       resolve(ans);
     };
-    const onOk = () => cleanup(true);
+    const onOk = () => {
+      cleanup(true);
+      setStatus('ESPERA, accediendo a la información…', false, true);
+    };
     const onCancel = () => cleanup(false);
     okBtn.addEventListener('click', onOk);
     cancelBtn.addEventListener('click', onCancel);
@@ -1419,6 +1422,7 @@ function renderFilters() {
         if (!qRaw && !String(clubRaw || '').trim()) {
           const ok = await confirmHeavyQuery();
           if (!ok) { setStatus('Análisis cancelado.'); return; }
+          await yieldToPaint('ESPERA, accediendo a la información…', true);
         }
         const q = normTxt(qRaw);
         const edad = document.getElementById('rEdad').value;
@@ -1480,7 +1484,7 @@ function renderFilters() {
                     const diffTxt = toNum(h.rec.Cent_Record) > 0 ? ` (${fmtDiffCent(h.diffCent)})` : '';
                     const ambLbl = fmtAmbitoLabel(h.ambito);
                     const tag = h.ostenta ? `OSTENTA ${ambLbl} ${h.cat}` : (h.superado ? `BATE ${ambLbl} ${h.cat}${diffTxt}` : `Ref ${ambLbl} ${h.cat}${diffTxt}`);
-                    return `<div class="rec-item"><span class="badge ${h.superado ? 'rec' : ''}">${esc(tag)}</span> ${esc(h.rec.Marca_Record)}<span class="rec-holder"><strong>${esc(h.rec.Nadador_O_Club)}</strong> (${esc(fmtAnioRecord(h.rec.Fecha))})</span></div>`;
+                    return `<div class="rec-item"><span class="badge ${h.superado ? 'rec' : ''}">${esc(tag)}</span><span class="rec-line">${esc(h.rec.Marca_Record)} · <strong>${esc(h.rec.Nadador_O_Club)}</strong> (${esc(fmtAnioRecord(h.rec.Fecha))})</span></div>`;
                   }).join('')
                 : '-'
             }
@@ -1738,11 +1742,11 @@ function renderFilters() {
             },
             columns: [
               { key: 'pr', label: 'Prueba', val: r => r.Prueba, filterable: true },
-              { key: 'sex', align: 'center', label: 'Sexo', val: r => r.Genero, filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todos' }, { value: 'M', label: 'M' }, { value: 'F', label: 'F' }] },
-              { key: 'c25', align: 'center', label: 'Mín. 25m', val: r => r.c25, sortVal: r => r.c25 },
-              { key: 'c50', align: 'center', label: 'Mín. 50m', val: r => r.c50, sortVal: r => r.c50 },
-              { key: 'tot', align: 'center', label: 'Ambas\n(25+50)', val: r => r.totalMarks, sortVal: r => r.totalMarks, html: r => `<strong>${r.totalMarks}</strong>` },
-              { key: 'uni', align: 'center', label: 'Nadadores\núnicos', val: r => r.totalUnicos, sortVal: r => r.totalUnicos },
+              { key: 'sex', align: 'center', nowrap: true, label: 'Sexo', val: r => r.Genero, filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todos' }, { value: 'M', label: 'M' }, { value: 'F', label: 'F' }] },
+              { key: 'uni', align: 'center', nowrap: true, label: 'Nadadores\núnicos', val: r => r.totalUnicos, sortVal: r => r.totalUnicos, html: r => `<strong>${r.totalUnicos}</strong>` },
+              { key: 'c25', align: 'center', nowrap: true, label: 'Mín. 25m', val: r => r.c25, sortVal: r => r.c25 },
+              { key: 'c50', align: 'center', nowrap: true, label: 'Mín. 50m', val: r => r.c50, sortVal: r => r.c50 },
+              { key: 'tot', align: 'center', nowrap: true, label: 'Ambas\n(25+50)', val: r => r.totalMarks, sortVal: r => r.totalMarks },
               { key: 'est', align: 'center', label: cupo > 0 ? `Estado cupo\n(${cupo})` : 'Estado cupo', val: r => r.estadoTxt, html: r => r.estadoHtml }
             ]
           });
@@ -1926,6 +1930,24 @@ function buildPrintArea() {
 
   const clone = resultsCard.cloneNode(true);
   clone.querySelectorAll('#btnResetCols, .sort-panel, .th-filter, .sort-arrow').forEach(el => el.remove());
+  clone.querySelectorAll('table').forEach(tbl => {
+    const ths = [...tbl.querySelectorAll('thead th')];
+    const lugarIdx = ths.findIndex(th => /lugar/i.test(th.textContent || ''));
+    if (lugarIdx >= 0) {
+      ths[lugarIdx].classList.add('col-lugar');
+      tbl.querySelectorAll('tbody tr').forEach(tr => {
+        const td = tr.children[lugarIdx];
+        if (!td) return;
+        td.classList.add('col-lugar');
+        const txt = (td.textContent || '').trim();
+        const words = txt.split(/\s+/).filter(Boolean);
+        const lastWord = words[words.length - 1] || '';
+        if (lastWord.length > 0 && lastWord.length <= 4) {
+          td.classList.add('lugar-short-tail');
+        }
+      });
+    }
+  });
 
   const imgVisible = selector => {
     const img = document.querySelector(selector);
