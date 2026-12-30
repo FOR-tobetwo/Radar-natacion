@@ -627,7 +627,7 @@ function renderExcelTable({ columns, rows, topHtml = '', summaryFn = null, pageS
   const sortOptionsHtml = `<option value="">(ninguno)</option>` +
     columns.map(c => `<option value="${esc(c.key)}">${esc(c.label.replace(/\n/g, ' '))}</option>`).join('');
 
-  const thead = `<tr>${columns.map(c => {
+  const thead = `<tr><th class="col-nowrap" style="text-align:center;">#</th>${columns.map(c => {
     let filterHtml = '';
     if (c.filterable) {
       if (c.filterType === 'select' && Array.isArray(c.options)) {
@@ -641,7 +641,8 @@ function renderExcelTable({ columns, rows, topHtml = '', summaryFn = null, pageS
     const labelHtml = c.labelHtml
       ? c.labelHtml
       : esc(c.label).replace(/\n/g, '<br />');
-    return `<th${c.align ? ` style="text-align:${c.align}"` : ''}>
+    const nowrapCls = c.nowrap ? ' class="col-nowrap"' : '';
+    return `<th${nowrapCls}${c.align ? ` style="text-align:${c.align}"` : ''}>
       <div class="th-sort" data-sort="${esc(c.key)}">${labelHtml}<span class="sort-arrow"></span></div>
       ${filterHtml}
     </th>`;
@@ -818,8 +819,11 @@ function renderExcelTable({ columns, rows, topHtml = '', summaryFn = null, pageS
     updateArrows();
 
     tbodyEl.innerHTML = visibleList.length
-      ? visibleList.map(r => `<tr>${columns.map(c => `<td${c.align ? ` style="text-align:${c.align}"` : ''}>${c.html ? c.html(r) : esc(c.val(r))}</td>`).join('')}</tr>`).join('')
-      : `<tr><td colspan="${columns.length}">Sin resultados con estos filtros.</td></tr>`;
+      ? visibleList.map((r, idx) => `<tr><td class="col-nowrap" style="text-align:center;color:#64748b;font-weight:600;">${idx + 1}</td>${columns.map(c => {
+          const nowrapCls = c.nowrap ? ' class="col-nowrap"' : '';
+          return `<td${nowrapCls}${c.align ? ` style="text-align:${c.align}"` : ''}>${c.html ? c.html(r) : esc(c.val(r))}</td>`;
+        }).join('')}</tr>`).join('')
+      : `<tr><td colspan="${columns.length + 1}">Sin resultados con estos filtros.</td></tr>`;
   }
 
   document.getElementById('btnApplySort').onclick = () => {
@@ -1185,9 +1189,9 @@ function renderFilters() {
           columns: [
             { key: 'nad', label: 'Nadador', val: r => r.Nadador, filterable: true },
             { key: 'club', label: 'Club', val: r => r.Club, filterable: true },
-            { key: 'anio', label: 'Año', val: r => r.Anio, sortVal: r => toNum(r.Anio), filterable: true },
+            { key: 'anio', nowrap: true, label: 'Año', val: r => r.Anio, sortVal: r => toNum(r.Anio), filterable: true },
             { key: 'pr', label: 'Prueba', val: r => r.Prueba, filterable: true },
-            { key: 'pis', label: 'Piscina', val: r => normPiscina(r.Piscina), filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todas' }, { value: '25m', label: '25m' }, { value: '50m', label: '50m' }] },
+            { key: 'pis', nowrap: true, label: 'Piscina', val: r => normPiscina(r.Piscina), filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todas' }, { value: '25m', label: '25m' }, { value: '50m', label: '50m' }] },
             { key: 'marca', label: 'Mejor marca', val: r => r.Marca, sortVal: r => toNum(r.Cent), html: r => `<strong>${esc(r.Marca)}</strong>` },
             { key: 'ce', align: 'center', label: 'Posición\nCV Edad', val: r => r._rk.cvEdad, sortVal: r => toNum(r._rk.cvEdad) || 99999, html: r => formatRankBadgeHtml(r._rk.cvEdad) },
             { key: 'ci', align: 'center', label: 'Posición\nCV 2012+13', val: r => r._rk.cvInf, sortVal: r => toNum(r._rk.cvInf) || 99999, html: r => formatRankBadgeHtml(r._rk.cvInf) },
@@ -1195,7 +1199,7 @@ function renderFilters() {
             { key: 'ei', align: 'center', label: 'Posición\nESP 2012+13', val: r => r._rk.espInf, sortVal: r => toNum(r._rk.espInf) || 99999, html: r => formatRankBadgeHtml(r._rk.espInf) },
             { key: 'aqua', label: 'AQUA', val: r => r._aqua || '-', sortVal: r => r._aqua, filterable: true },
             { key: 'crono', label: 'Crono', val: r => r.Crono, filterable: true },
-            { key: 'fec', label: 'Fecha', val: r => r._fec, filterable: true },
+            { key: 'fec', nowrap: true, label: 'Fecha', val: r => r._fec, filterable: true },
             { key: 'lugar', label: 'Lugar', val: r => r._lugar, filterable: true }
           ]
         });
@@ -1253,11 +1257,11 @@ function renderFilters() {
             { key: 'pos', label: '#', val: r => r._pos, sortVal: r => r._pos },
             { key: 'nad', label: 'Nadador', val: r => r.Nadador, filterable: true },
             { key: 'club', label: 'Club', val: r => r.Club, filterable: true },
-            { key: 'anio', label: 'Año', val: r => r.Anio, sortVal: r => toNum(r.Anio), filterable: true },
+            { key: 'anio', nowrap: true, label: 'Año', val: r => r.Anio, sortVal: r => toNum(r.Anio), filterable: true },
             { key: 'marca', label: 'Marca', val: r => r.Marca, sortVal: r => toNum(r.Cent), html: r => `<strong>${esc(r.Marca)}</strong>` },
             { key: 'aqua', label: 'AQUA', val: r => r._aqua || '-', sortVal: r => r._aqua, filterable: true },
             { key: 'crono', label: 'Crono', val: r => r.Crono, filterable: true },
-            { key: 'fec', label: 'Fecha', val: r => r._fec, filterable: true },
+            { key: 'fec', nowrap: true, label: 'Fecha', val: r => r._fec, filterable: true },
             { key: 'lugar', label: 'Lugar', val: r => r._lugar, filterable: true }
           ]
         });
@@ -1462,7 +1466,7 @@ function renderFilters() {
             { key: 'pr', label: 'Prueba', val: r => `${r.Prueba} · ${normPiscina(r.Piscina)}`, filterable: true },
             { key: 'marca', label: 'Marca', val: r => r.Marca, sortVal: r => toNum(r.Cent), html: r => `<strong>${esc(r.Marca)}</strong> <span style="color:#64748b">(${esc(r.Crono)})</span>` },
             { key: 'aqua', label: 'AQUA', val: r => r._aqua || '-', sortVal: r => r._aqua, filterable: true },
-            { key: 'fec', label: 'Fecha', val: r => r._fec, filterable: true },
+            { key: 'fec', nowrap: true, label: 'Fecha', val: r => r._fec, filterable: true },
             { key: 'lugar', label: 'Lugar', val: r => r._lugar, filterable: true },
             { key: 'aut', label: 'Autonómica', val: r => r._aut.meta, filterable: true, filterType: 'select', filterVal: r => r._aut.kind, options: ESTADO_OPTIONS, html: r => `${r._aut.badge}<div style="font-size:11px;color:#64748b">${r._aut.meta}</div>` },
             { key: 'est', label: 'Nacional', val: r => r._est.meta, filterable: true, filterType: 'select', filterVal: r => r._est.kind, options: ESTADO_OPTIONS, html: r => `${r._est.badge}<div style="font-size:11px;color:#64748b">${r._est.meta}</div>` },
@@ -1476,7 +1480,7 @@ function renderFilters() {
                     const diffTxt = toNum(h.rec.Cent_Record) > 0 ? ` (${fmtDiffCent(h.diffCent)})` : '';
                     const ambLbl = fmtAmbitoLabel(h.ambito);
                     const tag = h.ostenta ? `OSTENTA ${ambLbl} ${h.cat}` : (h.superado ? `BATE ${ambLbl} ${h.cat}${diffTxt}` : `Ref ${ambLbl} ${h.cat}${diffTxt}`);
-                    return `<div><span class="badge ${h.superado ? 'rec' : ''}">${esc(tag)}</span> ${esc(h.rec.Marca_Record)} · <strong>${esc(h.rec.Nadador_O_Club)}</strong> (${esc(fmtAnioRecord(h.rec.Fecha))})</div>`;
+                    return `<div class="rec-item"><span class="badge ${h.superado ? 'rec' : ''}">${esc(tag)}</span> ${esc(h.rec.Marca_Record)}<span class="rec-holder"><strong>${esc(h.rec.Nadador_O_Club)}</strong> (${esc(fmtAnioRecord(h.rec.Fecha))})</span></div>`;
                   }).join('')
                 : '-'
             }
@@ -1522,11 +1526,11 @@ function renderFilters() {
           columns: [
             { key: 'nad', label: 'Nadador', val: r => r.Nadador, filterable: true },
             { key: 'pr', label: 'Prueba', val: r => r.Prueba, filterable: true },
-            { key: 'pis', label: 'Piscina', val: r => normPiscina(r.Piscina), filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todas' }, { value: '25m', label: '25m' }, { value: '50m', label: '50m' }] },
+            { key: 'pis', nowrap: true, label: 'Piscina', val: r => normPiscina(r.Piscina), filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todas' }, { value: '25m', label: '25m' }, { value: '50m', label: '50m' }] },
             { key: 'marca', label: 'Marca', val: r => r.Marca, sortVal: r => toNum(r.Cent), html: r => `<strong>${esc(r.Marca)}</strong>` },
             { key: 'aqua', label: 'AQUA', val: r => r._aqua || '-', sortVal: r => r._aqua, filterable: true },
             { key: 'crono', label: 'Crono', val: r => r.Crono, filterable: true },
-            { key: 'fec', label: 'Fecha', val: r => r._fec, filterable: true },
+            { key: 'fec', nowrap: true, label: 'Fecha', val: r => r._fec, filterable: true },
             { key: 'lugar', label: 'Lugar', val: r => r._lugar, filterable: true },
             { key: 'est', label: 'Estado Autonómica', val: r => r._st.meta, filterable: true, filterType: 'select', filterVal: r => r._st.kind, options: ESTADO_OPTIONS, html: r => r._st.badge },
             { key: 'ref', label: 'Referencia', val: r => r._st.meta, filterable: true }
@@ -1667,12 +1671,12 @@ function renderFilters() {
             columns: [
               { key: 'nad', label: 'Nadador', val: r => r.Nadador, filterable: true },
               { key: 'club', label: 'Club', val: r => r.Club, filterable: true },
-              { key: 'anio', align: 'center', label: 'Año', val: r => r.Anio, sortVal: r => toNum(r.Anio), filterable: true },
-              { key: 'sex', align: 'center', label: 'Sexo', val: r => r.Genero, filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todos' }, { value: 'M', label: 'M' }, { value: 'F', label: 'F' }] },
-              { key: 'm25', align: 'center', label: 'Mín. 25m', val: r => r.min25, sortVal: r => r.min25 },
-              { key: 'm50', align: 'center', label: 'Mín. 50m', val: r => r.min50, sortVal: r => r.min50 },
-              { key: 'tot', align: 'center', label: 'Total\n(25+50)', val: r => r.minTotal, sortVal: r => r.minTotal, html: r => `<strong>${r.minTotal}</strong>` },
-              { key: 'uni', align: 'center', label: 'Pruebas\núnicas', val: r => r.unicas, sortVal: r => r.unicas },
+              { key: 'anio', align: 'center', nowrap: true, label: 'Año', val: r => r.Anio, sortVal: r => toNum(r.Anio), filterable: true },
+              { key: 'sex', align: 'center', nowrap: true, label: 'Sexo', val: r => r.Genero, filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todos' }, { value: 'M', label: 'M' }, { value: 'F', label: 'F' }] },
+              { key: 'uni', align: 'center', nowrap: true, label: 'Pruebas\núnicas', val: r => r.unicas, sortVal: r => r.unicas, html: r => `<strong>${r.unicas}</strong>` },
+              { key: 'm25', align: 'center', nowrap: true, label: 'Mín. 25m', val: r => r.min25, sortVal: r => r.min25 },
+              { key: 'm50', align: 'center', nowrap: true, label: 'Mín. 50m', val: r => r.min50, sortVal: r => r.min50 },
+              { key: 'tot', align: 'center', nowrap: true, label: 'Total\n(25+50)', val: r => r.minTotal, sortVal: r => r.minTotal },
               { key: 'd25', label: 'Pruebas 25m', val: r => r.detalle25, filterable: true },
               { key: 'd50', label: 'Pruebas 50m', val: r => r.detalle50, filterable: true }
             ]
@@ -1854,7 +1858,7 @@ function renderFilters() {
           rows,
           columns: [
             { key: 'pr', label: 'Prueba', val: r => r.Prueba, filterable: true },
-            { key: 'pis', label: 'Piscina', val: r => normPiscina(r.Piscina), filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todas' }, { value: '25m', label: '25m' }, { value: '50m', label: '50m' }] },
+            { key: 'pis', nowrap: true, label: 'Piscina', val: r => normPiscina(r.Piscina), filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todas' }, { value: '25m', label: '25m' }, { value: '50m', label: '50m' }] },
             { key: 'fec', label: 'Fecha', val: r => r._fec, sortVal: r => r._ms, filterable: true },
             { key: 'nad', label: 'Nadador', val: r => r.Nadador, filterable: true },
             { key: 'marca', label: 'Marca', val: r => r.Marca, sortVal: r => toNum(r.Cent), html: r => `<strong>${esc(r.Marca)}</strong>` },
