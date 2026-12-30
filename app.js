@@ -1499,6 +1499,214 @@ function renderFilters() {
         });
       } catch (e) { setStatus(e.message, true); }
     };
+  } else if (state.view === 'nacional') {
+    f.innerHTML = `
+      <div class="controls">
+        ${AMB_SELECT_HTML}
+        ${CLUB_INPUT_HTML}
+        <select id="nEdad">
+          <option value="ALL">2012+2013</option>
+          <option value="2012">2012 (15 años)</option>
+          <option value="2013">2013 (14 años)</option>
+        </select>
+        <select id="nSex">
+          <option value="ALL">Todos (M+F)</option>
+          <option value="M">M</option>
+          <option value="F">F</option>
+        </select>
+        <select id="nModo">
+          <option value="nadador">Por nadador (25m / 50m / Ambas)</option>
+          <option value="prueba">Por prueba y piscina (cupo)</option>
+        </select>
+        <select id="nPis">
+          <option value="ALL">Todas piscinas</option>
+          <option value="25m">Solo 25m</option>
+          <option value="50m">Solo 50m</option>
+          <option value="BOTH">Ambas (25m y 50m)</option>
+        </select>
+        <label id="nCupoWrap" style="display:none;">Cupo / Límite:
+          <input id="nCupo" type="number" min="0" value="0" style="width:72px" title="0 = sin límite" />
+        </label>
+        <button class="primary" id="btnGo">Calcular listas</button>
+      </div>`;
+    populateDatalists();
+    bindClubInput('qClub');
+
+    const modoSel = document.getElementById('nModo');
+    const cupoWrap = document.getElementById('nCupoWrap');
+    const pisSel = document.getElementById('nPis');
+    const syncModoUi = () => {
+      const isPrueba = modoSel.value === 'prueba';
+      cupoWrap.style.display = isPrueba ? '' : 'none';
+      if (pisSel) {
+        const bothOpt = pisSel.querySelector('option[value="BOTH"]');
+        if (bothOpt) bothOpt.textContent = isPrueba ? 'Ambas juntas (25m+50m)' : 'Ambas (25m y 50m)';
+      }
+    };
+    modoSel.onchange = syncModoUi;
+    syncModoUi();
+
+    document.getElementById('btnGo').onclick = async () => {
+      try {
+        await yieldToPaint('ESPERA, accediendo a la información…', true);
+        await ensureTabs(['esp', 'cv', 'clubes', 'minimas']);
+        await yieldToPaint('ESPERA, accediendo a la información…', false);
+
+        const clubApiMap = buildClubApiMap();
+        const amb = document.getElementById('selAmb').value;
+        const clubRaw = document.getElementById('qClub')?.value || '';
+        const edad = document.getElementById('nEdad').value;
+        const sex = document.getElementById('nSex').value;
+        const modo = document.getElementById('nModo').value;
+        const pisFilter = document.getElementById('nPis').value;
+        const cupo = Math.max(0, Number(document.getElementById('nCupo')?.value || 0));
+        const umbral = getUmbralPct();
+
+        const filtered = poolByAmb(amb).filter(r =>
+          matchesSelectedClub(r, clubRaw, clubApiMap) &&
+          (edad === 'ALL' || String(r.Anio) === edad) &&
+          (sex === 'ALL' || String(r.Genero || '').trim() === sex)
+        );
+
+        const estOkMarks = bestMarkPerAthlete(filtered)
+          .map(m => ({ ...m, _est: evalMinima(m, 'EST', umbral) }))
+          .filter(m => m._est.kind === 'ok');
+
+        if (!estOkMarks.length) {
+          document.getElementById('resultsCard').innerHTML = '<div class="empty">Ninguna marca supera la mínima Nacional (electrónico) con estos filtros.</div>';
+          setStatus('Datos cargados.');
+          return;
+        }
+
+        if (modo === 'nadador') {
+          const byAth = new Map();
+          for (const m of estOkMarks) {
+            const ak = athleteKey(m);
+            if (!byAth.has(ak)) {
+              byAth.set(ak, {
+                Nadador: m.Nadador,
+                Club: canonicalClubName(m.Club) || m.Club,
+                Anio: m.Anio,
+                Genero: String(m.Genero || '').trim(),
+                min25: 0,
+                min50: 0,
+                pr25: new Set(),
+                pr50: new Set(),
+                prUnicas: new Set()
+              });
+            }
+            const item = byAth.get(ak);
+            const p = normPiscina(m.Piscina);
+            const prNorm = normPrueba(m.Prueba);
+            item.prUnicas.add(prNorm);
+            if (p === '25m') { item.min25 += 1; item.pr25.add(m.Prueba); }
+            else if (p === '50m') { item.min50 += 1; item.pr50.add(m.Prueba); }
+          }
+
+          let rows = [...byAth.values()].map(x => ({
+            ...x,
+            minTotal: x.min25 + x.min50,
+            unicas: x.prUnicas.size,
+            detalle25: [...x.pr25].sort((a, b) => a.localeCompare(b, 'es')).join(', ') || '-',
+            detalle50: [...x.pr50].sort((a, b) => a.localeCompare(b, 'es')).join(', ') || '-'
+          }));
+
+          if (pisFilter === '25m') rows = rows.filter(r => r.min25 > 0);
+          else if (pisFilter === '50m') rows = rows.filter(r => r.min50 > 0);
+          else if (pisFilter === 'BOTH') rows = rows.filter(r => r.min25 > 0 && r.min50 > 0);
+
+          rows.sort((a, b) => (b.minTotal - a.minTotal) || a.Nadador.localeCompare(b.Nadador, 'es'));
+
+          renderExcelTable({
+            rows,
+            summaryFn: list => {
+              const solo25 = list.filter(x => x.min25 > 0 && x.min50 === 0).length;
+              const solo50 = list.filter(x => x.min50 > 0 && x.min25 === 0).length;
+              const ambas = list.filter(x => x.min25 > 0 && x.min50 > 0).length;
+              return `· Nadadores: ${list.length} · Solo 25m: ${solo25} · Solo 50m: ${solo50} · Ambas: ${ambas}`;
+            },
+            columns: [
+              { key: 'nad', label: 'Nadador', val: r => r.Nadador, filterable: true },
+              { key: 'club', label: 'Club', val: r => r.Club, filterable: true },
+              { key: 'anio', align: 'center', label: 'Año', val: r => r.Anio, sortVal: r => toNum(r.Anio), filterable: true },
+              { key: 'sex', align: 'center', label: 'Sexo', val: r => r.Genero, filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todos' }, { value: 'M', label: 'M' }, { value: 'F', label: 'F' }] },
+              { key: 'm25', align: 'center', label: 'Mín. 25m', val: r => r.min25, sortVal: r => r.min25 },
+              { key: 'm50', align: 'center', label: 'Mín. 50m', val: r => r.min50, sortVal: r => r.min50 },
+              { key: 'tot', align: 'center', label: 'Total\n(25+50)', val: r => r.minTotal, sortVal: r => r.minTotal, html: r => `<strong>${r.minTotal}</strong>` },
+              { key: 'uni', align: 'center', label: 'Pruebas\núnicas', val: r => r.unicas, sortVal: r => r.unicas },
+              { key: 'd25', label: 'Pruebas 25m', val: r => r.detalle25, filterable: true },
+              { key: 'd50', label: 'Pruebas 50m', val: r => r.detalle50, filterable: true }
+            ]
+          });
+        } else {
+          const byPrueba = new Map();
+          for (const m of estOkMarks) {
+            const p = normPiscina(m.Piscina);
+            const g = String(m.Genero || '').trim();
+            const key = `${normPrueba(m.Prueba)}|${g}`;
+            if (!byPrueba.has(key)) {
+              byPrueba.set(key, {
+                Prueba: String(m.Prueba || '').replace(/\s+/g, ' ').trim(),
+                Genero: g,
+                c25: 0,
+                c50: 0,
+                ath25: new Set(),
+                ath50: new Set(),
+                athBoth: new Set()
+              });
+            }
+            const item = byPrueba.get(key);
+            const ak = athleteKey(m);
+            item.athBoth.add(ak);
+            if (p === '25m') { item.c25 += 1; item.ath25.add(ak); }
+            else if (p === '50m') { item.c50 += 1; item.ath50.add(ak); }
+          }
+
+          let rows = [...byPrueba.values()].map(x => {
+            const totalMarks = x.c25 + x.c50;
+            const totalUnicos = x.athBoth.size;
+            const countRef = pisFilter === '25m' ? x.ath25.size : (pisFilter === '50m' ? x.ath50.size : totalUnicos);
+            let estadoHtml = '-';
+            let estadoTxt = '-';
+            if (cupo > 0) {
+              const diff = countRef - cupo;
+              if (diff < 0) { estadoTxt = `En cupo (${diff})`; estadoHtml = `<span class="badge ok">En cupo (${countRef}/${cupo})</span>`; }
+              else if (diff === 0) { estadoTxt = `En límite (0)`; estadoHtml = `<span class="badge near">En límite (${countRef}/${cupo})</span>`; }
+              else { estadoTxt = `Excede (+${diff})`; estadoHtml = `<span class="badge bad">Excede (+${diff})</span>`; }
+            }
+            return { ...x, totalMarks, totalUnicos, countRef, estadoTxt, estadoHtml };
+          });
+
+          if (pisFilter === '25m') rows = rows.filter(r => r.c25 > 0);
+          else if (pisFilter === '50m') rows = rows.filter(r => r.c50 > 0);
+
+          rows.sort((a, b) =>
+            extractEstiloOrden(a.Prueba) - extractEstiloOrden(b.Prueba) ||
+            extractDistanciaOrden(a.Prueba) - extractDistanciaOrden(b.Prueba) ||
+            a.Genero.localeCompare(b.Genero, 'es')
+          );
+
+          renderExcelTable({
+            rows,
+            summaryFn: list => {
+              const sum25 = list.reduce((acc, x) => acc + x.c25, 0);
+              const sum50 = list.reduce((acc, x) => acc + x.c50, 0);
+              return `· Pruebas: ${list.length} · Mínimas 25m: ${sum25} · Mínimas 50m: ${sum50} · Total: ${sum25 + sum50}`;
+            },
+            columns: [
+              { key: 'pr', label: 'Prueba', val: r => r.Prueba, filterable: true },
+              { key: 'sex', align: 'center', label: 'Sexo', val: r => r.Genero, filterable: true, filterType: 'select', options: [{ value: 'ALL', label: 'Todos' }, { value: 'M', label: 'M' }, { value: 'F', label: 'F' }] },
+              { key: 'c25', align: 'center', label: 'Mín. 25m', val: r => r.c25, sortVal: r => r.c25 },
+              { key: 'c50', align: 'center', label: 'Mín. 50m', val: r => r.c50, sortVal: r => r.c50 },
+              { key: 'tot', align: 'center', label: 'Ambas\n(25+50)', val: r => r.totalMarks, sortVal: r => r.totalMarks, html: r => `<strong>${r.totalMarks}</strong>` },
+              { key: 'uni', align: 'center', label: 'Nadadores\núnicos', val: r => r.totalUnicos, sortVal: r => r.totalUnicos },
+              { key: 'est', align: 'center', label: cupo > 0 ? `Estado cupo\n(${cupo})` : 'Estado cupo', val: r => r.estadoTxt, html: r => r.estadoHtml }
+            ]
+          });
+        }
+        setStatus('Datos cargados.');
+      } catch (e) { setStatus(e.message, true); }
+    };
   } else if (state.view === 'relevos') {
     f.innerHTML = `
       <div class="controls">
