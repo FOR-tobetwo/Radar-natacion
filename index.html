@@ -142,21 +142,41 @@
 
     .tabs {
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       align-items: center;
-      gap: 8px;
-      margin-bottom: 8px;
+      gap: 6px;
+      margin-bottom: 10px;
+      overflow-x: auto;
+      padding-bottom: 2px;
     }
 
     .tabs button {
       border: 1px solid var(--line);
       background: #fff;
       color: var(--ink);
-      padding: 8px 12px;
+      padding: 7px 9px;
       border-radius: 8px;
       cursor: pointer;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 600;
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
+
+    .tabs-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .tabs-footer-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      min-width: 0;
     }
 
     .tabs button.active { background: var(--navy); color: #fff; border-color: var(--navy); }
@@ -172,8 +192,7 @@
     }
     .tabs button.cache-btn:hover { background: #e2e8f0; color: #0f172a; }
 
-    .tabs button.pdf-btn {
-      margin-left: auto;
+    button.pdf-btn {
       padding: 7px 12px;
       font-size: 12px;
       font-weight: 700;
@@ -181,8 +200,10 @@
       color: var(--navy);
       border-color: #93c5fd;
       border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
     }
-    .tabs button.pdf-btn:hover { background: #dbeafe; }
+    button.pdf-btn:hover { background: #dbeafe; }
 
     .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
@@ -389,6 +410,45 @@
         break-inside: avoid;
       }
     }
+    .radar-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      padding: 16px;
+    }
+    .radar-modal-backdrop.open { display: flex; }
+    .radar-modal {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      max-width: 420px;
+      width: 100%;
+      box-shadow: 0 20px 45px rgba(15, 23, 42, 0.28);
+      overflow: hidden;
+    }
+    .radar-modal-head {
+      background: var(--navy);
+      color: #ffffff;
+      padding: 12px 16px;
+      font-weight: 700;
+      font-size: 15px;
+    }
+    .radar-modal-body {
+      padding: 16px;
+      font-size: 14px;
+      line-height: 1.45;
+      color: #0f172a;
+    }
+    .radar-modal-actions {
+      padding: 0 16px 14px;
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
   </style>
 </head>
 <body>
@@ -421,7 +481,6 @@
 
     <section class="card">
       <div id="tabs" class="tabs" role="tablist">
-        <button id="btnClearCache" class="cache-btn" type="button" title="Limpiar caché local">Limpiar caché</button>
         <button data-view="nadador" class="active" type="button">1. Nadador y posición</button>
         <button data-view="aut" type="button">2. Acceso autonómico</button>
         <button data-view="radar" type="button">3. Nacional, mínimas y récords</button>
@@ -430,9 +489,14 @@
         <button data-view="nacional" type="button">6. Listas de Nacional</button>
         <button data-view="relevos" type="button">7. Relevos Club</button>
         <button data-view="historicos" type="button">8. Históricos nadador</button>
+      </div>
+      <div class="tabs-footer">
+        <div class="tabs-footer-left">
+          <button id="btnClearCache" class="cache-btn" type="button" title="Limpiar caché local">Limpiar caché</button>
+          <div id="status" class="empty" style="padding:2px 0 0;">Listo.</div>
+        </div>
         <button id="btnPrintPdf" class="pdf-btn" type="button" title="Exportar resultados visibles a PDF">Exportar PDF</button>
       </div>
-      <div id="status" class="empty" style="padding:2px 0 0;">Listo.</div>
     </section>
 
     <section id="filtersCard" class="card"></section>
@@ -446,6 +510,16 @@
     Está web de consultas ha sido creada, SIN ÁNIMO DE LUCRO, por un padre cansado de buscar datos de nadadores del club en pdfs de federaciones, listados y aplicaciones de natación, espero que os sea útil.
   </footer>
 
+  <div id="radarConfirmModal" class="radar-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="radarModalTitle">
+    <div class="radar-modal">
+      <div id="radarModalTitle" class="radar-modal-head">Radar nadadores avisa</div>
+      <div id="radarModalMsg" class="radar-modal-body">La selección de filtros actual tardará un rato. ¿Quiere continuar?</div>
+      <div class="radar-modal-actions">
+        <button id="radarModalCancel" class="ghost" type="button">Cancelar</button>
+        <button id="radarModalOk" class="primary" type="button">Continuar</button>
+      </div>
+    </div>
+  </div>
   <div id="printArea" aria-hidden="true"></div>
 
   <script src="./app.js?v=20261229multisort" defer></script>

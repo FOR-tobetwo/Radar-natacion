@@ -225,12 +225,30 @@ function fmtFechaHoraEs(isoStr) {
   });
 }
 
-function confirmHeavyQuery(message) {
-  try {
-    return window.confirm(message);
-  } catch {
-    return true;
+const HEAVY_QUERY_MSG = 'La selección de filtros actual tardará un rato. ¿Quiere continuar?';
+
+function confirmHeavyQuery(message = HEAVY_QUERY_MSG) {
+  const modal = document.getElementById('radarConfirmModal');
+  const msgEl = document.getElementById('radarModalMsg');
+  const okBtn = document.getElementById('radarModalOk');
+  const cancelBtn = document.getElementById('radarModalCancel');
+  if (!modal || !okBtn || !cancelBtn) {
+    try { return window.confirm(message); } catch { return true; }
   }
+  if (msgEl) msgEl.textContent = message;
+  modal.classList.add('open');
+  return new Promise(resolve => {
+    const cleanup = ans => {
+      modal.classList.remove('open');
+      okBtn.removeEventListener('click', onOk);
+      cancelBtn.removeEventListener('click', onCancel);
+      resolve(ans);
+    };
+    const onOk = () => cleanup(true);
+    const onCancel = () => cleanup(false);
+    okBtn.addEventListener('click', onOk);
+    cancelBtn.addEventListener('click', onCancel);
+  });
 }
 
 function setStatus(msg, isError = false, isBusy = false) {
@@ -642,12 +660,12 @@ function renderExcelTable({ columns, rows, topHtml = '', summaryFn = null, pageS
       <button class="ghost" id="btnApplySort" type="button">Aplicar orden</button>
       <button class="ghost" id="btnEstiloDistPis" type="button" title="Estilo → Distancia → Piscina">Estilo + Dist + Piscina</button>
       <button class="ghost" id="btnClearSort" type="button">Quitar orden</button>
-      <span class="sort-hint">Tip: Shift+clic en cabecera añade criterio; comas en filtros concatenan valores.</span>
+      <span class="sort-hint" style="color:#b91c1c;font-weight:700;">Tip: Shift+clic en cabecera añade criterio; comas en filtros concatenan valores.</span>
     </div>
     <div class="controls" style="margin-bottom:8px;">
       <button class="ghost" id="btnResetCols" type="button">Limpiar filtros de columnas</button>
-      <span id="rowCountLabel" style="font-size:12px;color:#64748b">0 filas</span>
-      <span id="summaryLabel" style="font-size:12px;color:#334155"></span>
+      <span id="rowCountLabel" style="font-size:12px;color:#b91c1c;font-weight:700">0 filas</span>
+      <span id="summaryLabel" style="font-size:12px;color:#b91c1c;font-weight:700"></span>
       <button class="ghost" id="btnShowMore" type="button" style="display:none;">Mostrar siguientes 250</button>
       <button class="ghost" id="btnShowAll" type="button" style="display:none;">Mostrar todas</button>
     </div>
@@ -1139,10 +1157,8 @@ function renderFilters() {
         const amb = document.getElementById('selAmb').value;
         const clubRaw = document.getElementById('qClub')?.value || '';
         const q = normTxt(document.getElementById('qNad').value);
-        if (amb === 'ESP' && !q && !String(clubRaw || '').trim()) {
-          const ok = confirmHeavyQuery(
-            'Vas a consultar TODO el ranking nacional (ESP) sin filtrar por nadador ni club. Esto implica un volumen muy alto de datos y puede tardar un rato. ¿Quieres continuar?'
-          );
+        if (!q && !String(clubRaw || '').trim()) {
+          const ok = await confirmHeavyQuery();
           if (!ok) { setStatus('Consulta cancelada.'); return; }
         }
         const pool = poolByAmb(amb);
@@ -1396,10 +1412,8 @@ function renderFilters() {
         const amb = document.getElementById('selAmb').value;
         const clubRaw = document.getElementById('qClub')?.value || '';
         const qRaw = document.getElementById('rNad').value.trim();
-        if (amb === 'ESP' && !qRaw && !String(clubRaw || '').trim()) {
-          const ok = confirmHeavyQuery(
-            'Vas a analizar TODO el pool nacional (ESP) con mínimas y récords sin filtrar por nadador ni club. Tardará un rato largo. ¿Quieres continuar?'
-          );
+        if (!qRaw && !String(clubRaw || '').trim()) {
+          const ok = await confirmHeavyQuery();
           if (!ok) { setStatus('Análisis cancelado.'); return; }
         }
         const q = normTxt(qRaw);
@@ -1578,10 +1592,8 @@ function renderFilters() {
         const clubRaw = document.getElementById('qClub')?.value || '';
         const edad = document.getElementById('nEdad').value;
         const sex = document.getElementById('nSex').value;
-        if (amb === 'ESP' && !String(clubRaw || '').trim() && sex === 'ALL') {
-          const ok = confirmHeavyQuery(
-            'Vas a calcular las listas globales de Nacional (ESP) para todos los sexos sin filtrar por club. Puede tardar un rato. ¿Quieres continuar?'
-          );
+        if (!String(clubRaw || '').trim() && sex === 'ALL') {
+          const ok = await confirmHeavyQuery();
           if (!ok) { setStatus('Cálculo cancelado.'); return; }
         }
         const modo = document.getElementById('nModo').value;
@@ -1819,10 +1831,8 @@ function renderFilters() {
         await ensureTabs(['esp', 'cv']);
         const amb = document.getElementById('selAmb').value;
         const q = normTxt(document.getElementById('hNad').value);
-        if (amb === 'ESP' && !q) {
-          const ok = confirmHeavyQuery(
-            'Vas a cargar TODO el histórico nacional (ESP) sin filtrar por nadador. Esto puede tardar bastante tiempo. ¿Quieres continuar?'
-          );
+        if (!q) {
+          const ok = await confirmHeavyQuery();
           if (!ok) { setStatus('Consulta cancelada.'); return; }
         }
         const rows = poolByAmb(amb)
