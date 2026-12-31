@@ -202,9 +202,26 @@ function getLugar(r) {
 }
 
 function getAqua(r) {
-  const raw = r.AQUA ?? r.Aqua ?? r.Puntos_AQUA ?? r.Ptos_AQUA ?? r.FINA ?? r.Fina ?? '';
-  const n = toNum(raw);
-  return n > 0 ? Math.round(n) : 0;
+  if (!r || typeof r !== 'object') return 0;
+  const direct = r.AQUA ?? r.Aqua ?? r.aqua ?? r.Puntos_AQUA ?? r.Ptos_AQUA ?? r.AQUA_Pts ?? r.AQUA_PTS ?? r.FINA ?? r.Fina ?? r.Puntos ?? r.Ptos ?? '';
+  let raw = direct;
+  if (raw === '' || raw === null || raw === undefined) {
+    for (const [k, v] of Object.entries(r)) {
+      const kl = String(k).trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (kl === 'aqua' || kl === 'aquapts' || kl === 'aquapuntos' || kl === 'puntosaqua' || kl === 'ptosaqua' || kl === 'fina' || kl === 'finapts') {
+        if (v !== '' && v !== null && v !== undefined) {
+          raw = v;
+          break;
+        }
+      }
+    }
+  }
+  if (typeof raw === 'object' && raw !== null) {
+    raw = raw.value ?? raw.val ?? raw.pts ?? '';
+  }
+  const cleaned = String(raw ?? '').replace(/[^0-9,.-]/g, '').replace(',', '.');
+  const n = Number(cleaned);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
 }
 
 function fmtAmbitoLabel(amb) {
