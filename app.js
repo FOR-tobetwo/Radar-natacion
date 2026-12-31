@@ -1144,6 +1144,13 @@ const AMB_SELECT_HTML = `
     <option value="ESP">ESP</option>
   </select>`;
 
+const SEX_SELECT_HTML = `
+  <select id="selSex">
+    <option value="ALL">Todos (M+F)</option>
+    <option value="M">M</option>
+    <option value="F">F</option>
+  </select>`;
+
 const CLUB_INPUT_HTML = `
   <label>Club:
     <input id="qClub" list="dlClubes" autocomplete="off" value="${esc(state.selectedClub)}" placeholder="Escribe o elige club" style="min-width:230px" />
@@ -1168,6 +1175,7 @@ function renderFilters() {
         </label>
         <datalist id="dlNadadores"></datalist>
         ${CLUB_INPUT_HTML}
+        ${SEX_SELECT_HTML}
         <button class="primary" id="btnGo">Buscar mejores marcas</button>
       </div>`;
     populateDatalists();
@@ -1187,10 +1195,12 @@ function renderFilters() {
           const ok = await confirmHeavyQuery();
           if (!ok) { setStatus('Consulta cancelada.'); return; }
         }
+        const sex = document.getElementById('selSex')?.value || 'ALL';
         const pool = poolByAmb(amb);
         const filtered = pool.filter(r =>
           matchesSelectedClub(r, clubRaw, clubApiMap) &&
-          (!q || normTxt(r.Nadador).includes(q))
+          (!q || normTxt(r.Nadador).includes(q)) &&
+          (sex === 'ALL' || String(r.Genero || '').trim() === sex)
         );
         const rankIndex = getCachedRankIndex();
         const bestRows = bestMarkPerAthlete(filtered).map(r => ({
@@ -1422,6 +1432,7 @@ function renderFilters() {
           <option value="2012">2012 (15 años)</option>
           <option value="2013">2013 (14 años)</option>
         </select>
+        ${SEX_SELECT_HTML}
         <label><input type="checkbox" id="rSoloAut" /> Solo mínima AUT superada</label>
         <label><input type="checkbox" id="rSoloEst" /> Solo mínima Nacional superada</label>
         <button class="primary" id="btnGo">Analizar</button>
@@ -1450,10 +1461,12 @@ function renderFilters() {
         const soloAut = document.getElementById('rSoloAut').checked;
         const soloEst = document.getElementById('rSoloEst').checked;
 
+        const sex = document.getElementById('selSex')?.value || 'ALL';
         const filtered = poolByAmb(amb).filter(r =>
           matchesSelectedClub(r, clubRaw, clubApiMap) &&
           (!q || normTxt(r.Nadador).includes(q)) &&
-          (edad === 'ALL' || String(r.Anio) === edad)
+          (edad === 'ALL' || String(r.Anio) === edad) &&
+          (sex === 'ALL' || String(r.Genero || '').trim() === sex)
         );
         const marks = bestMarkPerAthlete(filtered).map(m => ({
           ...m,
@@ -1521,6 +1534,7 @@ function renderFilters() {
         </label>
         <datalist id="dlNadadores"></datalist>
         ${CLUB_INPUT_HTML}
+        ${SEX_SELECT_HTML}
         <button class="primary" id="btnGo">Ver acceso AUT</button>
       </div>`;
     populateDatalists();
@@ -1534,9 +1548,11 @@ function renderFilters() {
         const q = normTxt(document.getElementById('aNad').value);
         const clubRaw = document.getElementById('qClub')?.value || '';
         const umbral = getUmbralPct();
+        const sex = document.getElementById('selSex')?.value || 'ALL';
         const filtered = (state.mem.cv || []).filter(r =>
           matchesSelectedClub(r, clubRaw, clubApiMap) &&
-          (!q || normTxt(r.Nadador).includes(q))
+          (!q || normTxt(r.Nadador).includes(q)) &&
+          (sex === 'ALL' || String(r.Genero || '').trim() === sex)
         );
         const rows = bestMarkPerAthlete(filtered).map(r => ({
           ...r,
@@ -1850,6 +1866,7 @@ function renderFilters() {
           <input id="hNad" list="dlNadadores" autocomplete="off" placeholder="Escribe o elige de la lista" style="min-width:260px" />
         </label>
         <datalist id="dlNadadores"></datalist>
+        ${SEX_SELECT_HTML}
         <button class="primary" id="btnGo">Ver evolución</button>
       </div>`;
     populateDatalists();
@@ -1863,8 +1880,9 @@ function renderFilters() {
           const ok = await confirmHeavyQuery();
           if (!ok) { setStatus('Consulta cancelada.'); return; }
         }
+        const sex = document.getElementById('selSex')?.value || 'ALL';
         const rows = poolByAmb(amb)
-          .filter(r => !q || normTxt(r.Nadador).includes(q))
+          .filter(r => (!q || normTxt(r.Nadador).includes(q)) && (sex === 'ALL' || String(r.Genero || '').trim() === sex))
           .map(r => ({ ...r, _ms: parseFechaMs(r.Fecha) ?? 0, _fec: fmtFechaDato(r.Fecha), _lugar: getLugar(r), _aqua: getAqua(r) }))
           .sort((a, b) =>
             normPrueba(a.Prueba).localeCompare(normPrueba(b.Prueba), 'es') ||
