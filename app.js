@@ -1146,7 +1146,7 @@ const AMB_SELECT_HTML = `
 
 const SEX_SELECT_HTML = `
   <select id="selSex">
-    <option value="ALL">Todos (M+F)</option>
+    <option value="ALL">Sexo (M+F)</option>
     <option value="M">M</option>
     <option value="F">F</option>
   </select>`;
@@ -1589,7 +1589,7 @@ function renderFilters() {
           <option value="2013">2013 (14 años)</option>
         </select>
         <select id="nSex">
-          <option value="ALL">Todos (M+F)</option>
+          <option value="ALL">Sexo (M+F)</option>
           <option value="M">M</option>
           <option value="F">F</option>
         </select>
