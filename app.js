@@ -1420,7 +1420,7 @@ function renderFilters() {
     runTop3();
   } else if (state.view === 'radar') {
     f.innerHTML = `
-      <div class="controls">
+      <div class="controls" style="align-items:center;gap:10px;">
         ${AMB_SELECT_HTML}
         <label>Nadador:
           <input id="rNad" list="dlNadadores" autocomplete="off" placeholder="Escribe o elige de la lista" style="min-width:260px" />
@@ -1433,8 +1433,10 @@ function renderFilters() {
           <option value="2013">2013 (14 años)</option>
         </select>
         ${SEX_SELECT_HTML}
-        <label><input type="checkbox" id="rSoloAut" /> Solo mínima AUT superada</label>
-        <label><input type="checkbox" id="rSoloEst" /> Solo mínima Nacional superada</label>
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          <label><input type="checkbox" id="rSoloAut" /> Solo mínima AUT superada</label>
+          <label><input type="checkbox" id="rSoloEst" /> Solo mínima Nacional superada</label>
+        </div>
         <button class="primary" id="btnGo">Analizar</button>
       </div>`;
     populateDatalists();
