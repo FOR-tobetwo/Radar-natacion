@@ -1387,30 +1387,108 @@ function renderFilters() {
           groups.get(k).push(r);
         }
 
-        const cards = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es')).map(([k, list]) => {
-          const [prueba, piscLabel] = cesaAqua ? [k, '50m+25m (AQUA)'] : k.split('|');
-          const top3 = bestMarkPerAthlete(list, `${k}|${sex}|${anio}|${amb}`, cesaAqua)
-            .sort((a, b) => cesaAqua ? (getAqua(b) - getAqua(a) || toNum(a.Cent) - toNum(b.Cent)) : (toNum(a.Cent) - toNum(b.Cent)))
-            .slice(0, 3);
+        const estiloOrder = prRaw => {
+          const t = normTxt(prRaw);
+          if (t.includes('estilos') || t.includes('estados')) return 1;
+          if (t.includes('mariposa')) return 2;
+          if (t.includes('braza')) return 3;
+          if (t.includes('espalda')) return 4;
+          if (t.includes('libre')) return 5;
+          return 99;
+        };
+
+        const estiloLabel = prRaw => {
+          const t = normTxt(prRaw);
+          if (t.includes('estilos') || t.includes('estados')) return 'Estilos';
+          if (t.includes('mariposa')) return 'Mariposa';
+          if (t.includes('braza')) return 'Braza';
+          if (t.includes('espalda')) return 'Espalda';
+          if (t.includes('libre')) return 'Libre';
+          return 'Otras pruebas';
+        };
+
+        const distOrder = prRaw => {
+          const d = extractDistanciaOrden(prRaw);
+          const seq = [50, 100, 200, 400, 800, 1500];
+          const idx = seq.indexOf(d);
+          return idx >= 0 ? idx : 100 + d;
+        };
+
+        const piscOrder = piscRaw => {
+          const p = normPiscina(piscRaw);
+          if (p === '50m') return 1;
+          if (p === '25m') return 2;
+          return 9;
+        };
+
+        const entries = [...groups.entries()]
+          .map(([k, list]) => {
+            const [prueba, piscLabel] = cesaAqua ? [k, '50m+25m (AQUA)'] : k.split('|');
+            const top3 = bestMarkPerAthlete(list, `${k}|${sex}|${anio}|${amb}`, cesaAqua)
+              .sort((a, b) => cesaAqua ? (getAqua(b) - getAqua(a) || toNum(a.Cent) - toNum(b.Cent)) : (toNum(a.Cent) - toNum(b.Cent)))
+              .slice(0, 3);
+            const piscNorm = cesaAqua ? 'ALL' : normPiscina(piscLabel);
+            const cardHtml = `
+              <div class="top3-card">
+                <div class="top3-head"><h4>${esc(prueba)}</h4><span class="top3-pis">${esc(piscLabel)}</span></div>
+                ${top3.map((x, i) => `
+                  <div class="top3-row">
+                    <span class="top3-pos">${formatRankBadgeHtml(i + 1)}</span>
+                    <div>
+                      <strong>${esc(x.Nadador)}</strong>
+                      <span class="top3-club">${esc(canonicalClubName(x.Club) || x.Club)} · ${esc(x.Anio)} · ${esc(normPiscina(x.Piscina))}</span>
+                      <span class="top3-club">${esc(getLugar(x))}${fmtFechaDato(x.Fecha) ? ` · ${esc(fmtFechaDato(x.Fecha))}` : ''}</span>
+                    </div>
+                    <div class="top3-mark">${esc(x.Marca)}<span class="top3-aqua">${getAqua(x) ? `${getAqua(x)} ptos AQUA` : '-'}</span></div>
+                  </div>`).join('')}
+              </div>`;
+            return {
+              estiloRank: estiloOrder(prueba),
+              estiloName: estiloLabel(prueba),
+              distRank: distOrder(prueba),
+              piscRank: piscOrder(piscNorm),
+              piscNorm,
+              prueba,
+              cardHtml
+            };
+          })
+          .sort((a, b) =>
+            (a.estiloRank - b.estiloRank) ||
+            (a.distRank - b.distRank) ||
+            (a.piscRank - b.piscRank) ||
+            a.prueba.localeCompare(b.prueba, 'es')
+          );
+
+        const byEstilo = new Map();
+        for (const item of entries) {
+          if (!byEstilo.has(item.estiloName)) byEstilo.set(item.estiloName, []);
+          byEstilo.get(item.estiloName).push(item);
+        }
+
+        const sectionsHtml = [...byEstilo.entries()].map(([estiloName, items]) => {
+          const piscGroups = cesaAqua
+            ? [['50m+25m (AQUA)', items]]
+            : ['50m', '25m']
+                .map(p => [p, items.filter(x => x.piscNorm === p)])
+                .filter(([, arr]) => arr.length > 0);
+
+          const rowsHtml = piscGroups.map(([pLabel, arr]) => `
+            <div class="top3-style-row" style="margin-bottom:12px;">
+              <div style="font-size:12px;font-weight:700;color:#475569;margin:0 0 6px 2px;">${esc(estiloName)} · ${esc(pLabel)}</div>
+              <div class="top3-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;">
+                ${arr.map(x => x.cardHtml).join('')}
+              </div>
+            </div>`).join('');
 
           return `
-            <div class="top3-card">
-              <div class="top3-head"><h4>${esc(prueba)}</h4><span class="top3-pis">${esc(piscLabel)}</span></div>
-              ${top3.map((x, i) => `
-                <div class="top3-row">
-                  <span class="top3-pos">${formatRankBadgeHtml(i + 1)}</span>
-                  <div>
-                    <strong>${esc(x.Nadador)}</strong>
-                    <span class="top3-club">${esc(canonicalClubName(x.Club) || x.Club)} · ${esc(x.Anio)} · ${esc(normPiscina(x.Piscina))}</span>
-                    <span class="top3-club">${esc(getLugar(x))}${fmtFechaDato(x.Fecha) ? ` · ${esc(fmtFechaDato(x.Fecha))}` : ''}</span>
-                  </div>
-                  <div class="top3-mark">${esc(x.Marca)}<span class="top3-aqua">${getAqua(x) ? `${getAqua(x)} ptos AQUA` : '-'}</span></div>
-                </div>`).join('')}
-            </div>`;
-        });
+            <section class="top3-style-section" style="margin-bottom:20px;">
+              <h3 style="margin:0 0 8px 0;padding-bottom:4px;border-bottom:1px solid #cbd5e1;">${esc(estiloName)}</h3>
+              ${rowsHtml}
+            </section>`;
+        }).join('');
 
-        document.getElementById('resultsCard').innerHTML = cards.length
-          ? `<div class="top3-list">${cards.join('')}</div>`
+        document.getElementById('resultsCard').innerHTML = sectionsHtml
+          ? `<div class="top3-sections">${sectionsHtml}</div>`
           : '<div class="empty">Sin resultados para esos filtros.</div>';
         setStatus('Datos cargados.');
       } catch (e) { setStatus(e.message, true); }
