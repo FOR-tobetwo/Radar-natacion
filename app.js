@@ -2020,6 +2020,101 @@ if (btnClearCache) {
   };
 }
 
+function getActiveFiltersSummaryForPdf() {
+  const parts = [];
+  const val = id => String(document.getElementById(id)?.value ?? '').trim();
+  const chk = id => Boolean(document.getElementById(id)?.checked);
+
+  const amb = val('selAmb');
+  if (amb) parts.push(`Ámbito:${amb}`);
+
+  if (state.view === 'nadador') {
+    const nad = val('qNad');
+    const club = val('qClub');
+    const sex = val('selSex');
+    if (nad) parts.push(`Nad:${nad}`);
+    if (club) parts.push(`Club:${club}`);
+    if (sex && sex !== 'ALL') parts.push(`Sex:${sex}`);
+  } else if (state.view === 'topx') {
+    const pr = val('txPr');
+    const pis = val('txPis');
+    const sex = val('txSex');
+    const edad = val('txEdad');
+    const n = val('txN');
+    if (pr) parts.push(`Pr:${pr}`);
+    if (pis) parts.push(pis);
+    if (sex) parts.push(`Sex:${sex}`);
+    if (edad) parts.push(edad === 'ALL' ? '12+13' : edad);
+    if (n) parts.push(`TOP${n}`);
+  } else if (state.view === 'top3') {
+    const sex = val('t3Sex');
+    const anio = val('t3Anio');
+    const cesa = chk('t3CesaAqua');
+    const u25 = chk('t3Use25');
+    const f25 = val('t3From25');
+    const t25 = val('t3To25');
+    const u50 = chk('t3Use50');
+    const f50 = val('t3From50');
+    const t50 = val('t3To50');
+    if (sex) parts.push(`Sex:${sex}`);
+    if (anio) parts.push(anio === 'ALL' ? '12+13' : anio);
+    if (cesa) parts.push('CESA AQUA');
+    if (u25) parts.push(`25m:${f25 || '..'}..${t25 || '..'}`);
+    if (u50) parts.push(`50m:${f50 || '..'}..${t50 || '..'}`);
+  } else if (state.view === 'radar') {
+    const nad = val('rNad');
+    const club = val('qClub');
+    const edad = val('rEdad');
+    const sex = val('selSex');
+    if (nad) parts.push(`Nad:${nad}`);
+    if (club) parts.push(`Club:${club}`);
+    if (edad) parts.push(edad === 'ALL' ? '12+13' : edad);
+    if (sex && sex !== 'ALL') parts.push(`Sex:${sex}`);
+    if (chk('rSoloAut')) parts.push('Mín AUT');
+    if (chk('rSoloEst')) parts.push('Mín EST');
+  } else if (state.view === 'aut') {
+    const nad = val('aNad');
+    const club = val('qClub');
+    const sex = val('selSex');
+    if (nad) parts.push(`Nad:${nad}`);
+    if (club) parts.push(`Club:${club}`);
+    if (sex && sex !== 'ALL') parts.push(`Sex:${sex}`);
+  } else if (state.view === 'nacional') {
+    const club = val('qClub');
+    const edad = val('nEdad');
+    const sex = val('nSex');
+    const modo = val('nModo');
+    const pis = val('nPis');
+    const cupo = val('nCupo');
+    if (club) parts.push(`Club:${club}`);
+    if (edad) parts.push(edad === 'ALL' ? '12+13' : edad);
+    if (sex && sex !== 'ALL') parts.push(`Sex:${sex}`);
+    if (modo) parts.push(modo === 'prueba' ? 'X prueba' : 'X nad');
+    if (pis && pis !== 'ALL') parts.push(`Pis:${pis}`);
+    if (modo === 'prueba' && Number(cupo) > 0) parts.push(`Cupo:${cupo}`);
+  } else if (state.view === 'relevos') {
+    const club = val('relClub');
+    const sex = val('relSex');
+    if (club) parts.push(`Club:${club}`);
+    if (sex) parts.push(`Sex:${sex}`);
+  } else if (state.view === 'historicos') {
+    const nad = val('hNad');
+    const sex = val('selSex');
+    if (nad) parts.push(`Nad:${nad}`);
+    if (sex && sex !== 'ALL') parts.push(`Sex:${sex}`);
+  }
+
+  const colParts = Object.entries(state.colFilters || {})
+    .filter(([, v]) => v && v !== 'ALL')
+    .map(([k, v]) => `${k}:${v}`);
+  if (colParts.length) parts.push(`Col(${colParts.join(',')})`);
+
+  let summary = parts.join(' · ').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!summary) summary = 'Sin filtros';
+  if (summary.length > 95) summary = summary.slice(0, 92).trimEnd() + '…';
+  return summary;
+}
+
 function buildPrintArea() {
   const printArea = document.getElementById('printArea');
   const resultsCard = document.getElementById('resultsCard');
@@ -2174,9 +2269,9 @@ function buildPrintArea() {
       </div>
       ${logosHtml ? `<div class="print-logos">${logosHtml}</div>` : ''}
     </div>
-    <div class="print-meta-row">
-      <strong>${esc(viewTitle)}</strong>
-      <span>${esc([rowCountText, `Generado: ${nowEs}`].filter(Boolean).join(' · '))}</span>
+    <div class="print-meta-row" style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:nowrap;overflow:hidden;">
+      <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;"><strong>${esc(viewTitle)}</strong> <em style="font-style:italic;font-weight:400;">(${esc(getActiveFiltersSummaryForPdf())})</em></span>
+      <span style="white-space:nowrap;flex-shrink:0;">${esc([rowCountText, `Generado: ${nowEs}`].filter(Boolean).join(' · '))}</span>
     </div>
     <div class="print-body">${clone.innerHTML}</div>
     <div class="print-footer">${esc(footerText)}</div>
