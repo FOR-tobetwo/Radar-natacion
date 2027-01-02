@@ -1512,7 +1512,7 @@ function renderFilters() {
         </select>
         ${SEX_SELECT_HTML}
         <div style="display:flex;flex-direction:column;gap:4px;">
-          <label><input type="checkbox" id="rSoloAut" /> Solo mínima AUT superada</label>
+          <label><input type="checkbox" id="rSoloAut" /> Solo mínima Autonómica superada</label>
           <label><input type="checkbox" id="rSoloEst" /> Solo mínima Nacional superada</label>
         </div>
         <button class="primary" id="btnGo">Analizar</button>
@@ -1615,7 +1615,7 @@ function renderFilters() {
         <datalist id="dlNadadores"></datalist>
         ${CLUB_INPUT_HTML}
         ${SEX_SELECT_HTML}
-        <button class="primary" id="btnGo">Ver acceso AUT</button>
+        <button class="primary" id="btnGo">Ver acceso Autonómica</button>
       </div>`;
     populateDatalists();
     bindClubInput('qClub');
