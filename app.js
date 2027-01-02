@@ -1615,7 +1615,7 @@ function renderFilters() {
         <datalist id="dlNadadores"></datalist>
         ${CLUB_INPUT_HTML}
         ${SEX_SELECT_HTML}
-        <button class="primary" id="btnGo">Ver acceso Autonómica</button>
+        <button class="primary" id="btnGo">Ver acceso al Autonómico</button>
       </div>`;
     populateDatalists();
     bindClubInput('qClub');
