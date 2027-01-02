@@ -2026,7 +2026,7 @@ function buildPrintArea() {
   if (!printArea || !resultsCard) return false;
 
   const hasContent = Boolean(
-    resultsCard.querySelector('.table-wrap table tbody tr, .top3-list .top3-card')
+    resultsCard.querySelector('.table-wrap table tbody tr, .top3-list .top3-card, .top3-style-section')
   );
   if (!hasContent) {
     setStatus('No hay resultados cargados para exportar a PDF.', true);
@@ -2048,6 +2048,72 @@ function buildPrintArea() {
 
   const clone = resultsCard.cloneNode(true);
   clone.querySelectorAll('#btnResetCols, .sort-panel, .th-filter, .sort-arrow').forEach(el => el.remove());
+
+  const isTop3View = state.view === 'top3';
+  const cesaActive = Boolean(document.getElementById('t3CesaAqua')?.checked);
+
+  if (isTop3View) {
+    const sections = [...clone.querySelectorAll('.top3-style-section')];
+    if (sections.length) {
+      const printStyleBlock = `
+        <style>
+          .print-top3-wrap { width: 100%; }
+          .print-top3-page { page-break-after: always; break-after: page; }
+          .print-top3-page:last-child { page-break-after: auto; break-after: auto; }
+          .print-top3-page .top3-style-section { margin-bottom: 14px !important; page-break-inside: avoid; break-inside: avoid; }
+          .print-top3-page .top3-style-section h3 { font-size: 15px; margin: 0 0 8px 0 !important; padding-bottom: 4px !important; border-bottom: 1.5px solid #0f172a !important; }
+          .print-top3-page .top3-style-row { margin-bottom: 10px !important; }
+          .print-top3-page .top3-list { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 8px !important; }
+          .print-top3-page .top3-card { border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 8px; break-inside: avoid; page-break-inside: avoid; font-size: 10px; }
+          .print-top3-page .top3-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+          .print-top3-page .top3-head h4 { margin: 0; font-size: 11px; }
+          .print-top3-page .top3-pis { font-size: 9px; color: #475569; }
+          .print-top3-page .top3-row { display: flex; gap: 5px; align-items: flex-start; padding: 3px 0; border-top: 1px solid #f1f5f9; }
+          .print-top3-page .top3-club { display: block; font-size: 8.5px; color: #475569; line-height: 1.2; }
+          .print-top3-page .top3-mark { margin-left: auto; text-align: right; font-size: 10px; white-space: nowrap; }
+          .print-top3-page .top3-aqua { display: block; font-size: 8.5px; color: #64748b; }
+          .print-top3-page .top3-pool-page { page-break-after: always; break-after: page; }
+          .print-top3-page .top3-pool-page:last-child { page-break-after: auto; break-after: auto; }
+        </style>`;
+
+      const pagesHtml = [];
+
+      if (cesaActive) {
+        const nonLibre = [];
+        const libreSections = [];
+        for (const sec of sections) {
+          const title = normTxt(sec.querySelector('h3')?.textContent || '');
+          if (title === 'libre') libreSections.push(sec.outerHTML);
+          else nonLibre.push(sec.outerHTML);
+        }
+        for (let i = 0; i < nonLibre.length; i += 2) {
+          const pair = nonLibre.slice(i, i + 2).join('');
+          pagesHtml.push(`<div class="print-top3-page">${pair}</div>`);
+        }
+        for (const libreHtml of libreSections) {
+          pagesHtml.push(`<div class="print-top3-page">${libreHtml}</div>`);
+        }
+      } else {
+        for (const sec of sections) {
+          const title = sec.querySelector('h3')?.outerHTML || '';
+          const titleNorm = normTxt(sec.querySelector('h3')?.textContent || '');
+          const rows = [...sec.querySelectorAll('.top3-style-row')];
+
+          if (titleNorm === 'libre' && rows.length > 1) {
+            rows.forEach((rowEl, idx) => {
+              const heading = idx === 0 ? title : `${title}<div style="font-size:11px;color:#475569;margin-bottom:6px;">(continuación)</div>`;
+              pagesHtml.push(`<div class="print-top3-page">${heading}${rowEl.outerHTML}</div>`);
+            });
+          } else {
+            const bodyRows = rows.map(r => r.outerHTML).join('');
+            pagesHtml.push(`<div class="print-top3-page">${title}${bodyRows}</div>`);
+          }
+        }
+      }
+
+      clone.innerHTML = `${printStyleBlock}<div class="print-top3-wrap">${pagesHtml.join('')}</div>`;
+    }
+  }
   clone.querySelectorAll('table').forEach(tbl => {
     const ths = [...tbl.querySelectorAll('thead th')];
     const lugarIdx = ths.findIndex(th => /lugar/i.test(th.textContent || ''));
